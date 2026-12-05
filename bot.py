@@ -1,9 +1,11 @@
 import os
 import re
 import logging
+import asyncio
 import requests
 import psycopg2
 from datetime import datetime, timedelta
+from aiohttp import web
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ChatAction
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
@@ -15,14 +17,16 @@ YANDEX_FOLDER_ID = os.environ.get("YANDEX_FOLDER_ID")
 YANDEX_API_KEY = os.environ.get("YANDEX_API_KEY")
 OWNER_CHAT_ID = os.environ.get("OWNER_CHAT_ID")
 DATABASE_URL = os.environ.get("DATABASE_URL")
+MAX_BOT_TOKEN = os.environ.get("MAX_BOT_TOKEN")
+MAX_WEBHOOK_SECRET = os.environ.get("MAX_WEBHOOK_SECRET")
+MAX_API = "https://platform-api2.max.ru"
 
 PHONE_REGEX = re.compile(r'(\+7|8)[\s\-\(]*\d{3}[\s\-\)]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}')
 
-# Таблица соответствия услуг → service_id в DIKIDI
 DIKIDI_COMPANY_ID = "2207697"
 SERVICE_MAPPING = {
-    "стриж": "24052063",    # ловит: стрижка, стрижку, стрижки, подстричься, постричься
-    "брить": "24052063",    # временно: бритьё тоже к мастеру стрижек (заменишь на свой id)
+    "стриж": "24052063",
+    "брить": "24052063",
 }
 
 STATUS_LABELS = {
@@ -36,6 +40,9 @@ STATUS_LABELS = {
 SERVICES_LIST = ("• Женская стрижка — 2500₽\n"
                  "• Окрашивание в один тон — 7900₽\n"
                  "• Маникюр + гель-лак — 2700₽")
+
+MAX_START_TEXT = ("👋 Привет! Я умный бот салона красоты «Моя».\n\n"
+                  "Напишите своими словами, что хотите — я подскажу и помогу записаться!")
 
 SYSTEM_PROMPT = """Ты — онлайн-администратор салона красоты "Моя".
 Ты общаешься с клиентами в Telegram: отвечаешь на вопросы и помогаешь записаться.
@@ -77,6 +84,8 @@ PRICE_CHECK_PROMPT = ("Ты — строгий классификатор. Ус�
                       "По диалогу определи, соответствует ли запрашиваемая клиентом услуга этим услугам "
                       "(учитывай синонимы: \"подстричься\", \"гель-лак\", \"покрасить корни\", \"ноготочки\" и т.п.). "
                       "Ответь строго одним словом: ДА или НЕТ.")
+
+MAX_HISTORIES = {}
 
 # ---------- БАЗА ДАННЫХ ----------
 
@@ -154,19 +163,16 @@ def fetch_leads(limit=10):
     conn.close()
     return rows
 
-# ---------- DIKIDI ИНТЕГРАЦИЯ ----------
+# ---------- DIKIDI ----------
 
 def get_free_slots(service_name):
-    """Получает свободные слоты из DIKIDI для услуги"""
     service_id = None
     for keyword, sid in SERVICE_MAPPING.items():
         if keyword in service_name.lower():
             service_id = sid
             break
-    
     if not service_id:
         return None, None, "Услуга не найдена в DIKIDI"
-    
     try:
         url = "https://dikidi.net/ru/mobile/ajax/newrecord/get_datetimes/"
         params = {
@@ -183,55 +189,39 @@ def get_free_slots(service_name):
         response = requests.get(url, params=params, headers=headers, timeout=10)
         response.raise_for_status()
         data = response.json()
-        
-        # Извлекаем мастеров и слоты
         masters = data.get("masters", {})
         times = data.get("times", {})
-        
-        # Собираем все слоты от всех мастеров
         all_slots = []
         for master_id, slots in times.items():
             master_name = masters.get(master_id, {}).get("username", "Мастер")
             for slot in slots:
                 dt = datetime.strptime(slot, "%Y-%m-%d %H:%M:%S")
                 all_slots.append({"datetime": dt, "master": master_name, "master_id": master_id})
-        
-        # Сортируем по дате/времени
         all_slots.sort(key=lambda x: x["datetime"])
-        
         return all_slots, masters, None
     except Exception as e:
         logging.error("DIKIDI error: %s", e)
         return None, None, str(e)
 
 def filter_slots_by_request(slots, user_request):
-    """Фильтрует слоты по запросу клиента (сегодня/завтра/утро/вечер)"""
     if not slots:
         return []
-    
     now = datetime.now()
-    filtered = []
-    
-    # Простая эвристика: если упомянуто "завтра" — берём только завтра
-    if "завтра" in user_request.lower():
+    low = user_request.lower()
+    if "завтра" in low:
         tomorrow = now + timedelta(days=1)
         filtered = [s for s in slots if s["datetime"].date() == tomorrow.date()]
-    # Если "сегодня" — только сегодня
-    elif "сегодня" in user_request.lower():
+    elif "сегодня" in low:
         filtered = [s for s in slots if s["datetime"].date() == now.date()]
-    # Если "утро" — до 12:00
-    elif "утро" in user_request.lower() or "утром" in user_request.lower():
+    elif "утро" in low or "утром" in low:
         filtered = [s for s in slots if s["datetime"].hour < 12]
-    # Если "вечер" — после 18:00
-    elif "вечер" in user_request.lower() or "вечером" in user_request.lower():
+    elif "вечер" in low or "вечером" in low:
         filtered = [s for s in slots if s["datetime"].hour >= 18]
-    # Иначе — все ближайшие 5 слотов
     else:
         filtered = slots[:5]
-    
-    return filtered[:5]  # Не более 5 вариантов
+    return filtered[:5]
 
-# ---------- AI ----------
+# ---------- YANDEX GPT ----------
 
 def ask_yandex_gpt(user_text, history, system_text=None):
     url = "https://llm.api.cloud.yandex.net/foundationModels/v1/completion"
@@ -268,7 +258,146 @@ def check_in_price(history):
         logging.error("Price check error: %s", e)
         return True
 
-# ---------- ОБРАБОТЧИКИ ----------
+# ---------- MAX: ОТПРАВКА И ВЕБХУК ----------
+
+def max_send(user_id, text):
+    try:
+        r = requests.post(
+            f"{MAX_API}/messages",
+            params={"user_id": user_id},
+            headers={"Authorization": MAX_BOT_TOKEN or "", "Content-Type": "application/json"},
+            json={"text": text},
+            timeout=15,
+        )
+        if r.status_code != 200:
+            logging.error("MAX send error %s: %s", r.status_code, r.text[:200])
+    except Exception as e:
+        logging.error("MAX send exception: %s", e)
+
+def tg_notify_owner(text):
+    if not (TELEGRAM_TOKEN and OWNER_CHAT_ID):
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+            json={"chat_id": int(OWNER_CHAT_ID), "text": text},
+            timeout=10,
+        )
+    except Exception as e:
+        logging.error("TG owner notify error: %s", e)
+
+async def max_webhook_handler(request):
+    if request.headers.get("X-Max-Bot-Api-Secret", "") != (MAX_WEBHOOK_SECRET or ""):
+        return web.Response(status=403)
+    try:
+        update = await request.json()
+    except Exception:
+        return web.Response(status=400)
+    asyncio.ensure_future(process_max_update(update))
+    return web.Response(status=200)
+
+async def process_max_update(update):
+    try:
+        utype = update.get("update_type")
+        if utype == "bot_started":
+            user = update.get("user") or {}
+            if user.get("user_id"):
+                max_send(user["user_id"], MAX_START_TEXT)
+            return
+        if utype != "message_created":
+            return
+        message = update.get("message") or {}
+        body = message.get("body") or {}
+        text = (body.get("text") or "").strip()
+        sender = message.get("sender") or {}
+        user_id = sender.get("user_id")
+        user_name = sender.get("first_name") or "Клиент"
+        if not (text and user_id):
+            return
+        history = MAX_HISTORIES.setdefault(user_id, [])
+
+        booking_keywords = ["записаться", "запись", "хочу", "нужно", "можно"]
+        detected_service = None
+        for service_key in SERVICE_MAPPING:
+            if service_key in text.lower():
+                detected_service = service_key
+                break
+        if any(kw in text.lower() for kw in booking_keywords) and detected_service:
+            slots, masters, error = get_free_slots(detected_service)
+            if slots:
+                filtered = filter_slots_by_request(slots, text)
+                if filtered:
+                    lines = ["🗓 Свободные окна:", ""]
+                    for i, slot in enumerate(filtered[:5], 1):
+                        lines.append(f"{i}. {slot['datetime'].strftime('%d.%m %H:%M')} — {slot['master']}")
+                    lines.append("")
+                    lines.append("Какое время удобно? Напишите номер или точное время.")
+                    reply = "\n".join(lines)
+                    history.append({"role": "user", "text": text})
+                    history.append({"role": "assistant", "text": reply})
+                    MAX_HISTORIES[user_id] = history[-6:]
+                    max_send(user_id, reply)
+                    return
+
+        phone_match = PHONE_REGEX.search(text)
+        if phone_match:
+            phone = phone_match.group(0)
+            try:
+                summary = ask_yandex_gpt("Опиши запрос клиента одной строкой.", history, system_text=SUMMARY_PROMPT)
+            except Exception as e:
+                logging.error("Summary error: %s", e)
+                summary = " ; ".join(m["text"] for m in history if m["role"] == "user")[-300:]
+            in_price = check_in_price(history)
+            try:
+                save_lead(user_name, phone, summary)
+            except Exception as e:
+                logging.error("DB save error: %s", e)
+            notify = (
+                "🔥 Новая заявка (MAX)!\n"
+                f"📋 {summary}\n"
+                f"📞 Телефон: {phone}\n"
+                f"👤 Клиент: {user_name}"
+            )
+            if not in_price:
+                notify += "\n⚠️ Услуги нет в прайсе"
+            tg_notify_owner(notify)
+            if in_price:
+                reply = ("Спасибо! Я передал вашу заявку администратору — "
+                         "он свяжется с вами в ближайшее время для подтверждения времени 😊")
+            else:
+                reply = ("Спасибо, ваш вопрос передан администратору 😊\n"
+                         "Небольшое уточнение: наш салон не оказывает такую услугу. "
+                         "Но мы отлично делаем:\n" + SERVICES_LIST + "\n"
+                         "Если что-то из этого подходит — просто напишите, и я запишу вас сразу! 💫")
+            history.append({"role": "user", "text": text})
+            history.append({"role": "assistant", "text": reply})
+            MAX_HISTORIES[user_id] = history[-6:]
+            max_send(user_id, reply)
+            return
+
+        try:
+            reply = ask_yandex_gpt(text, history)
+        except Exception as e:
+            logging.error("YandexGPT error: %s", e)
+            reply = ("Извините, я немного задумался и не смог ответить 😔 "
+                     "Повторите вопрос или позвоните администратору салона.")
+        history.append({"role": "user", "text": text})
+        history.append({"role": "assistant", "text": reply})
+        MAX_HISTORIES[user_id] = history[-6:]
+        max_send(user_id, reply)
+    except Exception as e:
+        logging.error("MAX update processing error: %s", e)
+
+async def post_init(application):
+    app = web.Application()
+    app.router.add_post("/max/webhook", max_webhook_handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 8080)
+    await site.start()
+    logging.info("MAX webhook server listening on 127.0.0.1:8080")
+
+# ---------- TELEGRAM ----------
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
@@ -337,7 +466,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "book":
         await query.edit_message_text(
             "📝 Отлично! Напишите своими словами: какую услугу хотите, "
-            "к кому и когда. Например: «Хочу к Алии на стрижку завтра после обеда»."
+            "к кому и когда. Например: «Хочу к Алии на стрижку в субботу вечером»."
         )
     elif data == "my_bookings":
         await query.edit_message_text("📅 У вас пока нет активных записей.")
@@ -349,32 +478,25 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_chat.send_action(ChatAction.TYPING)
     history = context.user_data.setdefault("history", [])
 
-    # Проверяем, есть ли в сообщении упоминание услуги для записи
     booking_keywords = ["записаться", "запись", "хочу", "нужно", "можно"]
     is_booking_request = any(kw in text.lower() for kw in booking_keywords)
-    
-    # Пытаемся определить услугу из запроса
     detected_service = None
     for service_key in SERVICE_MAPPING.keys():
         if service_key in text.lower():
             detected_service = service_key
             break
-    
-    # Если это запрос на запись и мы нашли услугу — показываем реальные слоты
+
     if is_booking_request and detected_service:
         slots, masters, error = get_free_slots(detected_service)
         if slots:
             filtered = filter_slots_by_request(slots, text)
             if filtered:
-                slots_text = "🗓 **Свободные окна:**\n\n"
+                slots_text = "🗓 Свободные окна:\n\n"
                 for i, slot in enumerate(filtered[:5], 1):
                     dt_str = slot["datetime"].strftime("%d.%m %H:%M")
                     slots_text += f"{i}. {dt_str} — {slot['master']}\n"
                 slots_text += "\nКакое время удобно? Напишите номер или точное время."
-                
                 await update.message.reply_text(slots_text)
-                
-                # Сохраняем в историю, что показали слоты
                 history.append({"role": "user", "text": text})
                 history.append({"role": "assistant", "text": slots_text})
                 context.user_data["history"] = history[-6:]
@@ -465,12 +587,12 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def main():
     db_init()
-    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("leads", leads_command))
     app.add_handler(CallbackQueryHandler(button))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
-    print("✅ Бот с DIKIDI-зрением запущен!")
+    print("✅ Бот запущен: Telegram + MAX webhook на :8080!")
     app.run_polling()
 
 if __name__ == "__main__":
