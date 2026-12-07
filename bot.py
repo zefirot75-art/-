@@ -195,6 +195,8 @@ def max_send(chat_id, text):
     r = requests.post(f"{MAX_API}/messages",
                       headers={"Authorization": MAX_BOT_TOKEN, "Content-Type": "application/json"},
                       json={"chat_id": chat_id, "text": text}, timeout=30)
+    if r.status_code >= 400:
+        log.error("MAX send %s: %s", r.status_code, r.text)
     r.raise_for_status()
     return r.json()
 
