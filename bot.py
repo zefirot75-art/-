@@ -2,6 +2,7 @@ import os
 import re
 import logging
 import asyncio
+from contextlib import closing
 from datetime import datetime, timedelta
 
 import psycopg2
@@ -14,17 +15,23 @@ logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s", lev
 log = logging.getLogger("salonbot")
 
 TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-YANDEX_FOLDER_ID = os.environ["YANDEX_FOLDER_ID"]
-YANDEX_API_KEY = os.environ["YANDEX_API_KEY"]
 OWNER_CHAT_ID = int(os.environ["OWNER_CHAT_ID"])
 DATABASE_URL = os.environ["DATABASE_URL"]
 MAX_BOT_TOKEN = os.environ.get("MAX_BOT_TOKEN", "")
 MAX_WEBHOOK_SECRET = os.environ.get("MAX_WEBHOOK_SECRET", "")
 
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.mistral.ai/v1")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "mistral-small-latest")
+LLM_FALLBACK_BASE_URL = os.environ.get("LLM_FALLBACK_BASE_URL", "")
+LLM_FALLBACK_API_KEY = os.environ.get("LLM_FALLBACK_API_KEY", "")
+LLM_FALLBACK_MODEL = os.environ.get("LLM_FALLBACK_MODEL", "")
+
 MAX_API = "https://platform-api2.max.ru"
 WEBHOOK_HOST = "127.0.0.1"
 WEBHOOK_PORT = 8080
 SALON_NAME = "Моя"
+TG_BOT = None
 
 PHONE_RE = re.compile(r"\+?\d[\d\s\-()]{9,15}\d")
 
@@ -41,7 +48,7 @@ def db_conn():
     return psycopg2.connect(DATABASE_URL)
 
 def db_init():
-    with db_conn() as conn, conn.cursor() as cur:
+    with closing(db_conn()) as conn, conn.cursor() as cur:
         cur.execute("""CREATE TABLE IF NOT EXISTS leads (
             id SERIAL PRIMARY KEY,
             created_at TIMESTAMPTZ DEFAULT now(),
@@ -53,7 +60,7 @@ def db_init():
     log.info("База данных готова")
 
 def save_lead(source, name, phone, service, desired, summary):
-    with db_conn() as conn, conn.cursor() as cur:
+    with closing(db_conn()) as conn, conn.cursor() as cur:
         cur.execute(
             "INSERT INTO leads (source, client_name, phone, service, desired_time, summary) "
             "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
@@ -61,38 +68,43 @@ def save_lead(source, name, phone, service, desired, summary):
         return cur.fetchone()[0]
 
 def last_leads(n=10):
-    with db_conn() as conn, conn.cursor() as cur:
+    with closing(db_conn()) as conn, conn.cursor() as cur:
         cur.execute("SELECT created_at, source, client_name, phone, service, desired_time "
                     "FROM leads ORDER BY id DESC LIMIT %s", (n,))
         return cur.fetchall()
 
-# ---------- Мозг (YandexGPT) с маскировкой ПД ----------
+# ---------- Мозг: OpenAI-совместимый API + маскировка ПД + fallback ----------
 
 def mask_pii(text):
     return PHONE_RE.sub("[ТЕЛЕФОН]", text)
 
-def ask_yandex_gpt(user_text):
-    body = {
-        "modelUri": f"gpt://{YANDEX_FOLDER_ID}/yandexgpt-lite",
-        "completionOptions": {"stream": False, "temperature": 0.4, "maxTokens": "700"},
-        "messages": [
-            {"role": "system", "text": SYSTEM_PROMPT},
-            {"role": "user", "text": mask_pii(user_text)},
-        ],
-    }
+def _llm_request(base_url, api_key, model, user_text):
     r = requests.post(
-        "https://llm.api.cloud.yandex.net/foundationModels/v1/completion",
-        headers={"Authorization": f"Api-Key {YANDEX_API_KEY}", "Content-Type": "application/json"},
-        json=body, timeout=30)
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={"model": model, "temperature": 0.4, "max_tokens": 700,
+              "messages": [
+                  {"role": "system", "content": SYSTEM_PROMPT},
+                  {"role": "user", "content": mask_pii(user_text)}]},
+        timeout=30)
     r.raise_for_status()
-    return r.json()["result"]["alternatives"][0]["message"]["text"]
+    return r.json()["choices"][0]["message"]["content"]
+
+def ask_llm(user_text):
+    try:
+        return _llm_request(LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, user_text)
+    except Exception as e:
+        log.error("LLM primary error: %s", e)
+        if LLM_FALLBACK_API_KEY:
+            return _llm_request(LLM_FALLBACK_BASE_URL, LLM_FALLBACK_API_KEY,
+                                LLM_FALLBACK_MODEL, user_text)
+        raise
 
 # ---------- Свободные окна ----------
 
 def free_slots(day: datetime, part: str):
     lo, hi = (10, 12) if part == "утро" else (13, 17) if part == "день" else (18, 20)
-    taken = set()
-    with db_conn() as conn, conn.cursor() as cur:
+    with closing(db_conn()) as conn, conn.cursor() as cur:
         cur.execute("SELECT desired_time FROM leads WHERE desired_time LIKE %s",
                     (f"{day:%d.%m.%Y}%",))
         taken = {row[0] for row in cur.fetchall()}
@@ -132,7 +144,7 @@ def dialog_reply(text, source):
         return ("Пока не вижу свободных окон в это время. Оставьте телефон — "
                 "администратор подберёт ближайшее 📱"), False
     try:
-        return ask_yandex_gpt(text), False
+        return ask_llm(text), False
     except Exception as e:
         log.error("LLM error: %s", e)
         return ("Извините, я немного задумался и не смог ответить 😔\n"
@@ -177,7 +189,7 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_lead:
         await ctx.bot.send_message(OWNER_CHAT_ID, notify_owner(reply, "Telegram"))
 
-# ---------- MAX: отправка и вебхук ----------
+# ---------- MAX ----------
 
 def max_send(chat_id, text):
     r = requests.post(f"{MAX_API}/messages",
@@ -193,23 +205,29 @@ async def max_webhook(request):
         payload = await request.json()
     except Exception:
         return web.json_response({"error": "bad json"}, status=400)
-    ut = payload.get("update_type")
-    msg = payload.get("message") or {}
-    chat_id = (msg.get("chat_id") or (msg.get("recipient") or {}).get("chat_id")
-               or payload.get("chat_id") or (payload.get("bot_start") or {}).get("chat_id"))
-    text = msg.get("text", "")
-    if ut == "bot_started" and chat_id:
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, max_send, chat_id, START_TEXT)
-    elif ut == "message_created" and chat_id:
-        loop = asyncio.get_event_loop()
-        reply, is_lead = await loop.run_in_executor(None, dialog_reply, text, "MAX")
-        await loop.run_in_executor(None, max_send, chat_id, reply)
-        if is_lead:
-            await loop.run_in_executor(None, max_send, OWNER_CHAT_ID, notify_owner(reply, "MAX"))
-    return web.json_response({"ok": True})
+    log.info("MAX payload: %s", payload)
+    try:
+        ut = payload.get("update_type")
+        msg = payload.get("message") or {}
+        chat_id = (msg.get("chat_id") or (msg.get("recipient") or {}).get("chat_id")
+                   or payload.get("chat_id") or (payload.get("bot_start") or {}).get("chat_id"))
+        text = msg.get("text", "")
+        loop = asyncio.get_running_loop()
+        if ut == "bot_started" and chat_id:
+            await loop.run_in_executor(None, max_send, chat_id, START_TEXT)
+        elif ut == "message_created" and chat_id:
+            reply, is_lead = await loop.run_in_executor(None, dialog_reply, text, "MAX")
+            await loop.run_in_executor(None, max_send, chat_id, reply)
+            if is_lead and TG_BOT is not None:
+                await TG_BOT.send_message(OWNER_CHAT_ID, notify_owner(reply, "MAX"))
+        return web.json_response({"ok": True})
+    except Exception:
+        log.exception("MAX webhook processing failed")
+        return web.json_response({"error": "internal"}, status=500)
 
 async def post_init(application: Application):
+    global TG_BOT
+    TG_BOT = application.bot
     site_app = web.Application()
     site_app.router.add_post("/max/webhook", max_webhook)
     runner = web.AppRunner(site_app)
