@@ -42,40 +42,46 @@ SYSTEM_PROMPT = (
     "администратору салона. Не обещай точное время записи без списка свободных окон."
 )
 
-# ---------- База данных (с автомиграцией схемы) ----------
+# ---------- База данных (коммит обязателен!) ----------
 
 def db_conn():
     return psycopg2.connect(DATABASE_URL)
 
 def db_init():
-    with closing(db_conn()) as conn, conn.cursor() as cur:
-        cur.execute("""CREATE TABLE IF NOT EXISTS leads (
-            id SERIAL PRIMARY KEY,
-            created_at TIMESTAMPTZ DEFAULT now(),
-            source TEXT, client_name TEXT, phone TEXT,
-            service TEXT, desired_time TEXT, summary TEXT)""")
-        for col in ("source", "client_name", "phone", "service", "desired_time", "summary"):
-            cur.execute(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col} TEXT")
-        cur.execute("""CREATE TABLE IF NOT EXISTS salons (
-            id SERIAL PRIMARY KEY, name TEXT, address TEXT,
-            dikidi_link TEXT, hours TEXT)""")
-    log.info("База данных готова (схема мигрирована)")
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("""CREATE TABLE IF NOT EXISTS leads (
+                id SERIAL PRIMARY KEY,
+                created_at TIMESTAMPTZ DEFAULT now(),
+                source TEXT, client_name TEXT, phone TEXT,
+                service TEXT, desired_time TEXT, summary TEXT)""")
+            for col in ("source", "client_name", "phone", "service", "desired_time", "summary"):
+                cur.execute(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col} TEXT")
+            cur.execute("""CREATE TABLE IF NOT EXISTS salons (
+                id SERIAL PRIMARY KEY, name TEXT, address TEXT,
+                dikidi_link TEXT, hours TEXT)""")
+        conn.commit()
+    log.info("База данных готова (схема мигрирована, коммит выполнен)")
 
 def save_lead(source, name, phone, service, desired, summary):
-    with closing(db_conn()) as conn, conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO leads (source, client_name, phone, service, desired_time, summary) "
-            "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
-            (source, name, phone, service, desired, summary))
-        return cur.fetchone()[0]
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO leads (source, client_name, phone, service, desired_time, summary) "
+                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                (source, name, phone, service, desired, summary))
+            lead_id = cur.fetchone()[0]
+        conn.commit()
+        return lead_id
 
 def last_leads(n=10):
-    with closing(db_conn()) as conn, conn.cursor() as cur:
-        cur.execute("SELECT created_at, source, client_name, phone, service, desired_time "
-                    "FROM leads ORDER BY id DESC LIMIT %s", (n,))
-        return cur.fetchall()
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT created_at, source, client_name, phone, service, desired_time "
+                        "FROM leads ORDER BY id DESC LIMIT %s", (n,))
+            return cur.fetchall()
 
-# ---------- Мозг: cloud.ru GigaChat, OpenAI-совместимо, маскировка ПД ----------
+# ---------- Мозг: cloud.ru GigaChat, маскировка ПД ----------
 
 def mask_pii(text):
     return PHONE_RE.sub("[ТЕЛЕФОН]", text)
@@ -109,10 +115,11 @@ def ask_llm(user_text):
 
 def free_slots(day: datetime, part: str):
     lo, hi = (10, 12) if part == "утро" else (13, 17) if part == "день" else (18, 20)
-    with closing(db_conn()) as conn, conn.cursor() as cur:
-        cur.execute("SELECT desired_time FROM leads WHERE desired_time LIKE %s",
-                    (f"{day:%d.%m.%Y}%",))
-        taken = {row[0] for row in cur.fetchall()}
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT desired_time FROM leads WHERE desired_time LIKE %s",
+                        (f"{day:%d.%m.%Y}%",))
+            taken = {row[0] for row in cur.fetchall()}
     return [f"{h:02d}:00" for h in range(lo, hi + 1)
             if f"{day:%d.%m.%Y} {h:02d}:00" not in taken]
 
