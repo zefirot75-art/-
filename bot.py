@@ -20,12 +20,12 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 MAX_BOT_TOKEN = os.environ.get("MAX_BOT_TOKEN", "")
 MAX_WEBHOOK_SECRET = os.environ.get("MAX_WEBHOOK_SECRET", "")
 
-LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.mistral.ai/v1")
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://foundation-models.api.cloud.ru/v1")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
-LLM_MODEL = os.environ.get("LLM_MODEL", "mistral-small-latest")
-LLM_FALLBACK_BASE_URL = os.environ.get("LLM_FALLBACK_BASE_URL", "")
-LLM_FALLBACK_API_KEY = os.environ.get("LLM_FALLBACK_API_KEY", "")
-LLM_FALLBACK_MODEL = os.environ.get("LLM_FALLBACK_MODEL", "")
+LLM_MODEL = os.environ.get("LLM_MODEL", "GigaChat/GigaChat-4-708B-A41")
+LLM_FALLBACK_BASE_URL = os.environ.get("LLM_FALLBACK_BASE_URL", LLM_BASE_URL)
+LLM_FALLBACK_API_KEY = os.environ.get("LLM_FALLBACK_API_KEY", LLM_API_KEY)
+LLM_FALLBACK_MODEL = os.environ.get("LLM_FALLBACK_MODEL", "GigaChat/GigaChat3-10B-A1.8B")
 
 MAX_API = "https://platform-api2.max.ru"
 WEBHOOK_HOST = "127.0.0.1"
@@ -42,7 +42,7 @@ SYSTEM_PROMPT = (
     "администратору салона. Не обещай точное время записи без списка свободных окон."
 )
 
-# ---------- База данных ----------
+# ---------- База данных (с автомиграцией схемы) ----------
 
 def db_conn():
     return psycopg2.connect(DATABASE_URL)
@@ -54,10 +54,12 @@ def db_init():
             created_at TIMESTAMPTZ DEFAULT now(),
             source TEXT, client_name TEXT, phone TEXT,
             service TEXT, desired_time TEXT, summary TEXT)""")
+        for col in ("source", "client_name", "phone", "service", "desired_time", "summary"):
+            cur.execute(f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {col} TEXT")
         cur.execute("""CREATE TABLE IF NOT EXISTS salons (
             id SERIAL PRIMARY KEY, name TEXT, address TEXT,
             dikidi_link TEXT, hours TEXT)""")
-    log.info("База данных готова")
+    log.info("База данных готова (схема мигрирована)")
 
 def save_lead(source, name, phone, service, desired, summary):
     with closing(db_conn()) as conn, conn.cursor() as cur:
@@ -73,7 +75,7 @@ def last_leads(n=10):
                     "FROM leads ORDER BY id DESC LIMIT %s", (n,))
         return cur.fetchall()
 
-# ---------- Мозг: OpenAI-совместимый API + маскировка ПД + fallback ----------
+# ---------- Мозг: cloud.ru GigaChat, OpenAI-совместимо, маскировка ПД ----------
 
 def mask_pii(text):
     return PHONE_RE.sub("[ТЕЛЕФОН]", text)
@@ -83,10 +85,13 @@ def _llm_request(base_url, api_key, model, user_text):
         f"{base_url}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json={"model": model, "temperature": 0.4, "max_tokens": 700,
+              "provider": {"sort": "price"},
               "messages": [
                   {"role": "system", "content": SYSTEM_PROMPT},
                   {"role": "user", "content": mask_pii(user_text)}]},
         timeout=30)
+    if r.status_code >= 400:
+        log.error("LLM %s %s: %s", model, r.status_code, r.text)
     r.raise_for_status()
     return r.json()["choices"][0]["message"]["content"]
 
@@ -95,7 +100,7 @@ def ask_llm(user_text):
         return _llm_request(LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, user_text)
     except Exception as e:
         log.error("LLM primary error: %s", e)
-        if LLM_FALLBACK_API_KEY:
+        if LLM_FALLBACK_MODEL and LLM_FALLBACK_API_KEY:
             return _llm_request(LLM_FALLBACK_BASE_URL, LLM_FALLBACK_API_KEY,
                                 LLM_FALLBACK_MODEL, user_text)
         raise
@@ -189,6 +194,9 @@ async def on_text(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if is_lead:
         await ctx.bot.send_message(OWNER_CHAT_ID, notify_owner(reply, "Telegram"))
 
+async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
+    log.error("TG handler error: %s", ctx.error, exc_info=ctx.error)
+
 # ---------- MAX ----------
 
 def max_send(chat_id, text):
@@ -213,7 +221,7 @@ async def max_webhook(request):
         msg = payload.get("message") or {}
         chat_id = (msg.get("chat_id") or (msg.get("recipient") or {}).get("chat_id")
                    or payload.get("chat_id") or (payload.get("bot_start") or {}).get("chat_id"))
-        text = msg.get("text", "")
+        text = (msg.get("body") or {}).get("text") or msg.get("text", "")
         loop = asyncio.get_running_loop()
         if ut == "bot_started" and chat_id:
             await loop.run_in_executor(None, max_send, chat_id, START_TEXT)
@@ -247,6 +255,7 @@ def main():
     app.add_handler(CommandHandler("help", cmd_help))
     app.add_handler(CommandHandler("leads", cmd_leads))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
+    app.add_error_handler(on_error)
     log.info("✅ Бот запущен: Telegram + MAX webhook на :8080!")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
