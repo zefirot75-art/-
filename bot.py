@@ -1,6 +1,5 @@
 import os
 import re
-import json
 import base64
 import logging
 import asyncio
@@ -41,6 +40,7 @@ SALON_NAME = os.environ.get("SALON_NAME", "Моя Красота")
 TG_BOT = None
 PENDING_SLOT = {}
 PENDING_BOOK = {}
+LAST_DIGEST = None
 PHONE_RE = re.compile(r"\+?\d[\d\s\-()]{9,15}\d")
 TIME_RE = re.compile(r"\b(\d{1,2})[:.\-](00)\b")
 BASE_PROMPT = (f"Ты — дружелюбный администратор салона красоты «{SALON_NAME}». Отвечай по-русски, коротко и тепло. "
@@ -125,6 +125,12 @@ def taken_slots(day):
             cur.execute("SELECT slot_at FROM bookings WHERE status='booked' AND slot_at::date=%s", (day.date(),))
             return {r[0].strftime("%H:%M") for r in cur.fetchall()}
 
+def day_bookings(day):
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, slot_at, phone, service, channel FROM bookings WHERE status='booked' AND slot_at::date=%s ORDER BY slot_at", (day.date(),))
+            return cur.fetchall()
+
 def add_waitlist(channel, chat_id, phone, day, part):
     with closing(db_conn()) as conn:
         with conn.cursor() as cur:
@@ -145,10 +151,10 @@ def due_reminders(hours, flag):
     with closing(db_conn()) as conn:
         with conn.cursor() as cur:
             if hours == 2:
-                cur.execute(f"SELECT id, channel, chat_id, slot_at FROM bookings WHERE status='booked' AND {flag}=FALSE "
+                cur.execute(f"SELECT id, channel, chat_id, slot_at, phone FROM bookings WHERE status='booked' AND {flag}=FALSE "
                             f"AND slot_at > now() AND slot_at < now() + interval '2 hours' + interval '2 minutes'")
             else:
-                cur.execute(f"SELECT id, channel, chat_id, slot_at FROM bookings WHERE status='booked' AND {flag}=FALSE "
+                cur.execute(f"SELECT id, channel, chat_id, slot_at, phone FROM bookings WHERE status='booked' AND {flag}=FALSE "
                             f"AND slot_at BETWEEN now() + interval '{hours} hours' AND now() + interval '{hours} hours' + interval '2 minutes'")
             rows = cur.fetchall()
             if rows:
@@ -194,7 +200,7 @@ def detect_part(text):
     if re.search(r"утр", text): return "утро"
     if re.search(r"после обеда|днём|днем", text): return "день"
     if re.search(r"вечер", text): return "вечер"
-    return "день"
+    return None
 
 def detect_day(text):
     if "завтра" in text: return datetime.now() + timedelta(days=1)
@@ -212,12 +218,24 @@ def detect_when(text):
     return detect_day(text), detect_part(text), None
 
 def free_slots(day, part, min_dt=None):
-    lo, hi = (10, 12) if part == "утро" else (13, 17) if part == "день" else (18, 20)
+    lo, hi = (10, 12) if part == "утро" else (13, 17) if part == "день" else (18, 20) if part == "вечер" else (10, 20)
     taken = taken_slots(day)
     floor = max(datetime.now() + timedelta(minutes=30), min_dt or datetime.now())
     return [f"{h:02d}:00" for h in range(lo, hi + 1)
             if day.replace(hour=h, minute=0, second=0, microsecond=0) > floor
             and f"{h:02d}:00" not in taken]
+
+def parse_day(arg):
+    if arg in ("сегодня", ""): return datetime.now()
+    if arg == "завтра": return datetime.now() + timedelta(days=1)
+    for fmt in ("%d.%m.%Y", "%d.%m"):
+        try:
+            d = datetime.strptime(arg, fmt)
+            if fmt == "%d.%m": d = d.replace(year=datetime.now().year)
+            return d
+        except ValueError:
+            continue
+    return None
 
 WANTS_SLOT = re.compile(r"стриж|запис|окн|маник|покрас|побр|сегодня|завтра|утром|вечером|после обеда|через час", re.I)
 WANTS_CANCEL = re.compile(r"отмен|не приду|передумал", re.I)
@@ -248,23 +266,29 @@ def dialog_reply(text, source, chat_id):
     tm = TIME_RE.search(text)
     if tm and key in PENDING_SLOT:
         day, part, slots = PENDING_SLOT[key]
-        pick = f"{int(tm.group(1)):02d}:00"
-        if pick in slots:
-            PENDING_BOOK[key] = day.replace(hour=int(tm.group(1)), minute=0, second=0, microsecond=0)
+        h = int(tm.group(1))
+        pick = f"{h:02d}:00"
+        pick_dt = day.replace(hour=h, minute=0, second=0, microsecond=0)
+        taken = taken_slots(day)
+        if pick_dt > datetime.now() + timedelta(minutes=30) and pick not in taken:
+            PENDING_BOOK[key] = pick_dt
             PENDING_SLOT.pop(key, None)
             return f"Окно {pick} держу за вами 📱 Напишите телефон для подтверждения.", False
-        if pick in taken_slots(day):
-            return "Это окно уже занято 😔 Выберите из списка: " + ", ".join(slots), False
-        return f"Окна {pick} нет среди свободных. Выберите из списка: " + ", ".join(slots), False
+        day_slots = free_slots(day, None)
+        label = "сегодня" if day.date() == datetime.now().date() else "завтра"
+        if pick in taken:
+            return f"Это окно уже занято 😔 Свободные {label}: " + (", ".join(day_slots) or "нет — напишите «лист ожидания»"), False
+        return f"Окна {pick} нет среди свободных. Свободные {label}: " + (", ".join(day_slots) or "нет — напишите «лист ожидания»"), False
     if WANTS_CANCEL.search(text):
         b = active_booking_for_chat(source, chat_id)
         if b:
             slot = cancel_booking(b[0])
+            asyncio.create_task(offer_freed_slot(slot))
             return (f"Запись на {slot:%d.%m %H:%M} отменена. Окно освобождено для других клиентов. "
                     "Если передумаете — напишите «хочу записаться»."), False
         return "Не нашёл активной записи на этот чат. Если запись оформлялась по телефону — позвоните администратору.", False
     if WANTS_WAIT.search(text):
-        day, part = detect_day(text), detect_part(text)
+        day, part = detect_day(text), detect_part(text) or "день"
         add_waitlist(source, chat_id, None, day, part)
         return f"Добавил вас в лист ожидания на {day:%d.%m} ({part}). Как только окно освободится — сразу напишу сюда ⚡", False
     if WANTS_SLOT.search(text):
@@ -277,9 +301,9 @@ def dialog_reply(text, source, chat_id):
             label = "завтра"
         if slots:
             PENDING_SLOT[key] = (day, part, slots)
-            return (f"Свободные окна {label} ({part}): " + ", ".join(slots)
-                    + ". Напишите выбранное время (например 14:00) — держу окно 📱"), False
-        add_waitlist(source, chat_id, None, day, part)
+            return (f"Свободные окна {label} ({part or 'весь день'}): " + ", ".join(slots)
+                    + ". Напишите выбранное время (например 14:00) — держу окно 📱 Можно написать и другое время дня — проверю."), False
+        add_waitlist(source, chat_id, None, day, part or "день")
         return ("Свободных окон нет 😔 Добавил вас в лист ожидания на это время — напишу сразу, как окно освободится ⚡"), False
     try:
         return ask_llm(text), False
@@ -291,10 +315,19 @@ def notify_owner(text, source):
     return f"🔥 Новая заявка ({source})!\n{text}"
 
 async def send_to(channel, chat_id, text):
-    if channel == "Telegram":
+    if channel in ("Telegram", "Телефон"):
         await TG_BOT.send_message(int(chat_id), text)
     else:
         await asyncio.get_running_loop().run_in_executor(None, max_send, int(chat_id), text)
+
+async def offer_freed_slot(slot):
+    part = part_of_hour(slot.hour)
+    for wid, channel, chat_id in waitlist_for(slot, part):
+        try:
+            await send_to(channel, chat_id, f"⚡ Освободилось окно {slot:%d.%m %H:%M}! Напишите «{slot:%H:%M}» и телефон — закреплю за вами.")
+            PENDING_SLOT[(channel, str(chat_id))] = (slot, part, [f"{slot:%H:%M}"])
+        except Exception:
+            log.exception("waitlist offer failed")
 
 MAIN_KB = ReplyKeyboardMarkup([[KeyboardButton("💈 Записаться"), KeyboardButton("📅 Мои записи"), KeyboardButton("❓ Помощь")],
                                [KeyboardButton("📅 Запись в DIKIDI")]], resize_keyboard=True)
@@ -304,8 +337,9 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(START_TEXT, reply_markup=MAIN_KB)
 
 async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Словами: «хочу стрижку завтра после обеда» → окна; «14:00» → бронь; телефон → подтверждение; "
-                                    "«отменить запись» → отмена и окно уйдёт листу ожидания; «лист ожидания» → очередь.")
+    await update.message.reply_text("Клиенту: «хочу стрижку завтра после обеда» → окна; «14:00» → бронь; телефон → подтверждение; "
+                                    "«отменить запись»; «лист ожидания».\nАдминистратору: /day сегодня|завтра|14.12 — сетка дня; "
+                                    "/book +7… 14.12 15:00 услуга — телефонная запись; /cancel № — отмена; /leads; /bookings; /status.")
 
 async def cmd_leads(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -315,12 +349,47 @@ async def cmd_leads(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_bookings(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
-    with closing(db_conn()) as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, slot_at, phone, channel, status FROM bookings ORDER BY slot_at DESC LIMIT 10")
-            rows = cur.fetchall()
-    if not rows: return await update.message.reply_text("Записей пока нет.")
+    rows = day_bookings(datetime.now()) + day_bookings(datetime.now() + timedelta(days=1))
+    if not rows: return await update.message.reply_text("Записей на сегодня/завтра нет.")
     await update.message.reply_text("📅 Записи:\n" + "\n".join(f"№{r[0]} {r[1]:%d.%m %H:%M} | {r[2]} | {r[3]} | {r[4]}" for r in rows))
+
+async def cmd_day(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
+    day = parse_day((ctx.args or ["сегодня"])[0])
+    if not day: return await update.message.reply_text("Формат: /day сегодня | /day завтра | /day 14.12")
+    rows = day_bookings(day)
+    free = free_slots(day, None)
+    busy = "\n".join(f"№{r[0]} {r[1]:%H:%M} | {r[2]} | {r[3]} | {r[4]}" for r in rows) or "занятых нет"
+    await update.message.reply_text(f"🗓 {day:%d.%m.%Y}\nЗАНЯТО:\n{busy}\nСВОБОДНО: " + (", ".join(free) or "нет"))
+
+async def cmd_book(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
+    a = ctx.args
+    if len(a) < 3: return await update.message.reply_text("Формат: /book +79001234567 14.12 15:00 стрижка")
+    day = parse_day(a[1])
+    try:
+        hh, mm = map(int, a[2].split(":"))
+    except Exception:
+        return await update.message.reply_text("Время в формате 15:00")
+    if not day: return await update.message.reply_text("Дата в формате 14.12 или 14.12.2026")
+    slot = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if slot <= datetime.now() + timedelta(minutes=30):
+        return await update.message.reply_text("Это время уже прошло или слишком близко — выберите будущее окно.")
+    if f"{hh:02d}:{mm:02d}" in taken_slots(day):
+        return await update.message.reply_text("Окно занято 😔 Свободные: " + (", ".join(free_slots(day, None)) or "нет"))
+    bid = create_booking("Телефон", OWNER_CHAT_ID, a[0], slot, " ".join(a[3:]) or "уточняется")
+    await update.message.reply_text(f"✅ Телефонная запись №{bid}: {slot:%d.%m %H:%M}, {a[0]}. Окно закрыто для онлайн-брони.")
+
+async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
+    try:
+        bid = int((ctx.args or ["0"])[0])
+    except Exception:
+        return await update.message.reply_text("Формат: /cancel 2")
+    slot = cancel_booking(bid)
+    if not slot: return await update.message.reply_text("Запись не найдена или уже отменена.")
+    asyncio.create_task(offer_freed_slot(slot))
+    await update.message.reply_text(f"❌ Запись №{bid} отменена, окно {slot:%d.%m %H:%M} освобождено и предложено листу ожидания.")
 
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -373,11 +442,21 @@ async def on_error(update: object, ctx: ContextTypes.DEFAULT_TYPE):
     log.error("TG handler error: %s", ctx.error, exc_info=ctx.error)
 
 async def scheduler():
+    global LAST_DIGEST
     while True:
         try:
+            now = datetime.now()
+            if now.hour == 9 and LAST_DIGEST != now.date():
+                LAST_DIGEST = now.date()
+                rows = day_bookings(now)
+                plan = "\n".join(f"{r[1]:%H:%M} | {r[2]} | {r[3]} | {r[4]}" for r in rows) or "записей нет"
+                await TG_BOT.send_message(OWNER_CHAT_ID, f"🌅 План дня {now:%d.%m}:\n{plan}\nСвободно: " + (", ".join(free_slots(now, None)) or "нет"))
             for hours, flag in ((24, "reminded_24h"), (2, "reminded_2h")):
-                for bid, channel, chat_id, slot in due_reminders(hours, flag):
-                    await send_to(channel, chat_id, f"⏰ Напоминание: запись {slot:%d.%m в %H:%M}. Ждём вас! Отменить — напишите «отменить запись».")
+                for bid, channel, chat_id, slot, phone in due_reminders(hours, flag):
+                    if channel == "Телефон":
+                        await TG_BOT.send_message(OWNER_CHAT_ID, f"⏰ Напомните клиенту по телефону {phone}: запись {slot:%d.%m в %H:%M}.")
+                    else:
+                        await send_to(channel, chat_id, f"⏰ Напоминание: запись {slot:%d.%m в %H:%M}. Ждём вас! Отменить — напишите «отменить запись».")
         except Exception:
             log.exception("scheduler error")
         await asyncio.sleep(60)
@@ -466,17 +545,18 @@ async def post_init(application: Application):
     site = web.TCPSite(runner, WEBHOOK_HOST, WEBHOOK_PORT)
     await site.start()
     asyncio.create_task(scheduler())
-    log.info("Веб-сервер: /max/webhook + /site/lead + /pay/webhook на %s:%s; планировщик запущен", WEBHOOK_HOST, WEBHOOK_PORT)
+    log.info("Веб-сервер: /max/webhook + /site/lead + /pay/webhook на %s:%s; планировщик и план дня запущены", WEBHOOK_HOST, WEBHOOK_PORT)
 
 def main():
     db_init()
     app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
     for cmd, fn in (("start", cmd_start), ("help", cmd_help), ("leads", cmd_leads), ("bookings", cmd_bookings),
+                    ("day", cmd_day), ("book", cmd_book), ("cancel", cmd_cancel),
                     ("status", cmd_status), ("paid", cmd_paid), ("invoice", cmd_invoice)):
         app.add_handler(CommandHandler(cmd, fn))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    log.info("✅ Бот v6 запущен: окна только в будущем, «через час» понят, время в MSK")
+    log.info("✅ Бот v7 запущен: единый журнал, телефонные записи, план дня, гибкое время")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
