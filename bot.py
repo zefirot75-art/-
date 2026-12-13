@@ -43,6 +43,7 @@ PENDING_BOOK = {}
 LAST_DIGEST = None
 PHONE_RE = re.compile(r"\+?\d[\d\s\-()]{9,15}\d")
 TIME_RE = re.compile(r"\b(\d{1,2})[:.\-](00)\b")
+BOOK_RE = re.compile(r"(\+?\d[\d\s\-()]{9,15}\d)\s+(\d{1,2}\.\d{1,2}(?:\.\d{4})?)\s+(\d{1,2}:\d{2})\s*(.*)")
 BASE_PROMPT = (f"Ты — дружелюбный администратор салона красоты «{SALON_NAME}». Отвечай по-русски, коротко и тепло. "
                "ПРАВИЛА ЧЕСТНОСТИ: не выдумывай услуги, цены, акции и наличие мастеров; если не уверен — предложи "
                "оставить заявку или позвонить администратору. Не обещай точное время записи без списка свободных окон.")
@@ -279,6 +280,14 @@ def dialog_reply(text, source, chat_id):
         if pick in taken:
             return f"Это окно уже занято 😔 Свободные {label}: " + (", ".join(day_slots) or "нет — напишите «лист ожидания»"), False
         return f"Окна {pick} нет среди свободных. Свободные {label}: " + (", ".join(day_slots) or "нет — напишите «лист ожидания»"), False
+    if tm:
+        day = datetime.now() + timedelta(days=1)
+        slots = free_slots(day, None)
+        if slots:
+            PENDING_SLOT[key] = (day, None, slots)
+            return ("Свободные окна завтра (весь день): " + ", ".join(slots)
+                    + ". Напишите выбранное время — держу окно 📱"), False
+        return ("Завтра окон нет 😔 Напишите «лист ожидания» — сообщу, как освободится."), False
     if WANTS_CANCEL.search(text):
         b = active_booking_for_chat(source, chat_id)
         if b:
@@ -364,21 +373,20 @@ async def cmd_day(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_book(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
-    a = ctx.args
-    if len(a) < 3: return await update.message.reply_text("Формат: /book +79001234567 14.12 15:00 стрижка")
-    day = parse_day(a[1])
-    try:
-        hh, mm = map(int, a[2].split(":"))
-    except Exception:
-        return await update.message.reply_text("Время в формате 15:00")
+    m = BOOK_RE.search(update.message.text or "")
+    if not m:
+        return await update.message.reply_text("Формат: /book +79001234567 14.12 15:00 стрижка")
+    phone, d, t, service = m.group(1).strip(), m.group(2), m.group(3), (m.group(4).strip() or "уточняется")
+    day = parse_day(d)
     if not day: return await update.message.reply_text("Дата в формате 14.12 или 14.12.2026")
+    hh, mm = map(int, t.split(":"))
     slot = day.replace(hour=hh, minute=mm, second=0, microsecond=0)
     if slot <= datetime.now() + timedelta(minutes=30):
         return await update.message.reply_text("Это время уже прошло или слишком близко — выберите будущее окно.")
     if f"{hh:02d}:{mm:02d}" in taken_slots(day):
         return await update.message.reply_text("Окно занято 😔 Свободные: " + (", ".join(free_slots(day, None)) or "нет"))
-    bid = create_booking("Телефон", OWNER_CHAT_ID, a[0], slot, " ".join(a[3:]) or "уточняется")
-    await update.message.reply_text(f"✅ Телефонная запись №{bid}: {slot:%d.%m %H:%M}, {a[0]}. Окно закрыто для онлайн-брони.")
+    bid = create_booking("Телефон", OWNER_CHAT_ID, phone, slot, service)
+    await update.message.reply_text(f"✅ Телефонная запись №{bid}: {slot:%d.%m %H:%M}, {phone}. Окно закрыто для онлайн-брони.")
 
 async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -556,7 +564,7 @@ def main():
         app.add_handler(CommandHandler(cmd, fn))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    log.info("✅ Бот v7 запущен: единый журнал, телефонные записи, план дня, гибкое время")
+    log.info("✅ Бот v8 запущен: /book прощает пробелы, время без контекста предлагает окна")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
