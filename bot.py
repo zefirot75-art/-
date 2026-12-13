@@ -92,12 +92,14 @@ def last_leads(n=10):
             cur.execute("SELECT created_at, source, client_name, phone, service, desired_time FROM leads ORDER BY id DESC LIMIT %s", (n,))
             return cur.fetchall()
 
-def create_booking(channel, chat_id, phone, slot_at, service="уточняется"):
+   def create_booking(channel, chat_id, phone, slot_at, service="уточняется"):
     with closing(db_conn()) as conn:
         with conn.cursor() as cur:
             cur.execute("INSERT INTO bookings (channel, chat_id, phone, slot_at, service) VALUES (%s,%s,%s,%s,%s) RETURNING id",
                         (channel, str(chat_id), phone, slot_at, service))
             bid = cur.fetchone()[0]
+            if (slot_at - datetime.now()).total_seconds() < 24 * 3600:
+                cur.execute("UPDATE bookings SET reminded_24h=TRUE WHERE id=%s", (bid,))
         conn.commit()
         return bid
 
@@ -138,11 +140,15 @@ def waitlist_for(day, part):
         conn.commit()
         return rows
 
-def due_reminders(hours, flag):
+  def due_reminders(hours, flag):
     with closing(db_conn()) as conn:
         with conn.cursor() as cur:
-            cur.execute(f"SELECT id, channel, chat_id, slot_at FROM bookings WHERE status='booked' AND {flag}=FALSE "
-                        f"AND slot_at BETWEEN now() + interval '{hours} hours' AND now() + interval '{hours} hours' + interval '2 minutes'")
+            if hours == 2:
+                cur.execute(f"SELECT id, channel, chat_id, slot_at FROM bookings WHERE status='booked' AND {flag}=FALSE "
+                            f"AND slot_at > now() AND slot_at < now() + interval '2 hours' + interval '2 minutes'")
+            else:
+                cur.execute(f"SELECT id, channel, chat_id, slot_at FROM bookings WHERE status='booked' AND {flag}=FALSE "
+                            f"AND slot_at BETWEEN now() + interval '{hours} hours' AND now() + interval '{hours} hours' + interval '2 minutes'")
             rows = cur.fetchall()
             if rows:
                 cur.execute(f"UPDATE bookings SET {flag}=TRUE WHERE id = ANY(%s)", ([r[0] for r in rows],))
