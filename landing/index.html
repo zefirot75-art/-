@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/demo/img/icon.svg">
+<title>Моя Красота — салон красоты · запись онлайн</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Marck+Script&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0c;--panel:#141419;--acc:#e0218a;--acc2:#8a1b52;--ink:#f4f2f3;--mut:#a09aa2;--glow:0 0 24px rgba(224,33,138,.35)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65;overflow-x:hidden}
+.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600}
+.script{font-family:'Marck Script','Segoe Script',cursive;color:var(--acc);text-shadow:0 0 18px rgba(224,33,138,.45)}
+nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);background:#0a0a0ccc;border-bottom:1px solid #ffffff10}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;padding:14px 22px}
+.logo{font-family:'Marck Script',cursive;font-size:26px;color:var(--acc)}
+nav a.nl{color:var(--mut);text-decoration:none;margin-left:18px;font-size:14px;position:relative;transition:color .25s}
+nav a.nl:hover{color:var(--ink)}
+nav a.nl:after{content:'';position:absolute;left:0;bottom:-4px;width:0;height:1px;background:var(--acc);box-shadow:var(--glow);transition:width .3s}
+nav a.nl:hover:after{width:100%}
+.hero{position:relative;min-height:88vh;display:flex;align-items:center;overflow:hidden}
+.hero-bg{position:absolute;inset:-6%;background:url('img/hero.jpg') center/cover no-repeat,radial-gradient(60% 80% at 70% 30%,#3a1226 0%,#0a0a0c 70%);animation:kb 26s ease-in-out infinite alternate;filter:saturate(1.05)}
+@keyframes kb{from{transform:scale(1) translate(0,0)}to{transform:scale(1.12) translate(-2%,-3%)}}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,#0a0a0cf2 0%,#0a0a0cb8 45%,#0a0a0c33 100%),linear-gradient(0deg,#0a0a0c 0%,transparent 30%)}
+.ribbon{position:absolute;inset:0;pointer-events:none;opacity:.8}
+.ribbon path{fill:none;stroke:url(#rg);stroke-width:26;stroke-linecap:round;filter:blur(1px);stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 3.2s .3s ease forwards}
+.ribbon path.thin{stroke-width:8;opacity:.7;animation-delay:.8s}
+@keyframes draw{to{stroke-dashoffset:0}}
+.hero .wrap{position:relative;z-index:2;padding-top:60px;padding-bottom:60px}
+.hero h1{font-size:56px;line-height:1.08;margin:10px 0 16px}
+.hero .script{font-size:40px;display:block}
+.hero p{color:var(--mut);max-width:520px;font-size:17px;margin-bottom:26px}
+.btn{position:relative;display:inline-block;overflow:hidden;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0;border-radius:999px;padding:15px 34px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;transition:transform .25s,box-shadow .25s;box-shadow:0 6px 22px rgba(224,33,138,.25)}
+.btn:hover{transform:translateY(-3px);box-shadow:var(--glow),0 10px 30px rgba(224,33,138,.35)}
+.btn:after{content:'';position:absolute;top:0;left:-80%;width:50%;height:100%;background:linear-gradient(100deg,transparent,#ffffff66,transparent);transform:skewX(-20deg);transition:left .5s}
+.btn:hover:after{left:130%}
+.btn.ghost{background:transparent;border:1px solid var(--acc);color:var(--acc);margin-left:12px}
+section{padding:64px 0;border-top:1px solid #ffffff0c}
+.kicker{color:var(--acc);letter-spacing:.22em;font-size:12px;text-transform:uppercase;margin-bottom:10px}
+h2{font-size:38px;margin-bottom:14px}
+.sub{color:var(--mut);max-width:640px;margin-bottom:26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:linear-gradient(160deg,var(--panel),#101014);border:1px solid #ffffff12;border-radius:18px;padding:22px;transition:transform .3s,border-color .3s,box-shadow .3s}
+.card:hover{transform:translateY(-7px);border-color:#e0218a66;box-shadow:var(--glow)}
+.card h3{font-size:21px;margin:8px 0 6px}
+.card p{color:var(--mut);font-size:14px}
+.card .ic{width:34px;height:34px;stroke:var(--acc);fill:none;stroke-width:1.6;filter:drop-shadow(0 0 6px rgba(224,33,138,.6))}
+.price{color:var(--acc);font-weight:700;font-size:17px}
+.sym{color:var(--acc);text-shadow:0 0 10px rgba(224,33,138,.7)}
+.master{text-align:center;overflow:hidden}
+.master .ph{position:relative;height:280px;border-radius:14px;overflow:hidden;margin-bottom:14px;background:radial-gradient(70% 70% at 50% 30%,#3a1226,#141419)}
+.master .ph .ava{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:64px;color:#e0218a88}
+.master img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;transition:transform .5s}
+.master:hover img{transform:scale(1.07)}
+.master .ph:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #e0218a33, inset 0 -40px 60px -20px #0a0a0c;border-radius:14px}
+.ring-stage{position:relative;height:430px;perspective:2500px;margin:10px auto 0;max-width:900px;cursor:grab;touch-action:pan-y}
+.ring-stage:active{cursor:grabbing}
+.ring-tilt{position:absolute;inset:0;transform:rotateX(-5deg);transform-style:preserve-3d}
+.ring{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+.rc{position:absolute;left:-110px;top:-150px;width:220px;height:300px;border-radius:12px;overflow:hidden;background:radial-gradient(70% 70% at 50% 30%,#3a1226,#141419);border:1px solid #ffffff18;box-shadow:0 10px 40px #000c;backface-visibility:hidden}
+.rc img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+.rc .fb{position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;font-size:40px;color:#e0218a77}
+.rc figcaption{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;font-size:13px;background:linear-gradient(0deg,#0a0a0ce6,transparent);color:var(--ink)}
+.ring-glow{position:absolute;left:50%;top:55%;width:520px;height:180px;transform:translate(-50%,-50%);background:radial-gradient(50% 50% at 50% 50%,#e0218a2e,transparent 70%);filter:blur(10px);pointer-events:none}
+.cap{text-align:center;margin-top:8px;color:var(--mut);font-size:14px}
+.cap b{color:var(--ink);font-family:'Cormorant Garamond',serif;font-size:20px;display:block}
+.review q{quotes:'❝' '❞';font-family:'Cormorant Garamond',serif;font-size:18px;color:var(--ink)}
+.review .who{color:var(--mut);font-size:13px;margin-top:10px}
+.contact{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
+.info p{color:var(--mut);margin:8px 0;display:flex;gap:10px;align-items:center}
+.info .ic{width:20px;height:20px;stroke:var(--acc);fill:none;stroke-width:1.6;flex:none}
+iframe.form{width:100%;height:620px;border:0;border-radius:18px;box-shadow:var(--glow)}
+footer{border-top:1px solid #ffffff10;padding:26px 0;color:var(--mut);font-size:13px;text-align:center}
+footer .powered{display:inline-flex;align-items:center;gap:8px;margin-top:10px;color:var(--mut);text-decoration:none;transition:color .25s}
+footer .powered:hover{color:var(--ink)}
+footer .powered img{width:22px;height:22px}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media(max-width:860px){.hero h1{font-size:38px}.hero .script{font-size:30px}.contact{grid-template-columns:1fr}.ring-stage{height:330px;transform:scale(.72);transform-origin:top center}nav a.nl{margin-left:10px;font-size:13px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="logo">Моя Красота</div>
+  <div><a class="nl" href="#services">Услуги</a><a class="nl" href="#works">Работы</a><a class="nl" href="#masters">Мастера</a><a class="nl" href="#reviews">Отзывы</a><a class="nl" href="#contact">Запись</a></div>
+</div></nav>
+
+<header class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-shade"></div>
+  <svg class="ribbon" viewBox="0 0 1440 900" preserveAspectRatio="none">
+    <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e0218a"/><stop offset="1" stop-color="#5a1236"/>
+    </linearGradient></defs>
+    <path d="M-60,120 C300,40 420,320 760,240 S1200,60 1500,180"/>
+    <path class="thin" d="M-60,760 C360,880 620,600 980,720 S1300,860 1500,760"/>
+  </svg>
+  <div class="wrap">
+    <span class="script">красота, которой доверяют</span>
+    <h1>Салон «Моя Красота»<br>оригинальные стрижки и уход</h1>
+    <p>Ежедневно 10:00–20:00. Онлайн-запись за 30 секунд: администратор-бот подберёт окно, подтвердит визит и напомнит о нём.</p>
+    <a class="btn" href="#contact">Записаться онлайн</a><a class="btn ghost" href="#works">Смотреть работы</a><a class="btn ghost" href="https://dikidi.net/2207697">Журнал DIKIDI</a>
+  </div>
+</header>
+
+<section><div class="wrap reveal">
+  <div class="kicker">✦ почему мы</div>
+  <h2>Три причины <span class="sym">выбрать нас</span></h2>
+  <div class="grid">
+    <div class="card"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.5 20 18M8.5 16.5 20 6"/></svg><h3>Мастера от 5 лет</h3><p>Колористы и стилисты с регулярным обучением и портфолио живых работ.</p></div>
+    <div class="card"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg><h3>Чёткие слоты</h3><p>Запись без ожидания: бот показывает только реально свободные окна.</p></div>
+    <div class="card"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12M6 8h12M9 8c0 6-3 7-3 9h12c0-2-3-3-3-9"/></svg><h3>Честный прайс</h3><p>Цены открыты и совпадают с кассой. Без навязанных услуг.</p></div>
+  </div>
+</div></section>
+
+<section id="services"><div class="wrap reveal">
+  <div class="kicker">❖ услуги</div>
+  <h2>Услуги и <span class="sym">цены</span></h2>
+  <div class="grid">
+    <div class="card"><h3>Женская стрижка</h3><p>60 мин · консультация и укладка</p><span class="price">1500 ₽</span></div>
+    <div class="card"><h3>Мужская стрижка</h3><p>45 мин · машинка / ножницы</p><span class="price">1000 ₽</span></div>
+    <div class="card"><h3>Окрашивание</h3><p>от 120 мин · сложные техники</p><span class="price">от 3500 ₽</span></div>
+    <div class="card"><h3>Маникюр</h3><p>60 мин · гель-лак</p><span class="price">1200 ₽</span></div>
+    <div class="card"><h3>Педикюр</h3><p>90 мин · аппаратный</p><span class="price">1800 ₽</span></div>
+    <div class="card"><h3>Укладка</h3><p>40 мин · вечерние образы</p><span class="price">900 ₽</span></div>
+  </div>
+</div></section>
+
+<section id="works"><div class="wrap reveal">
+  <div class="kicker">✧ портфолио</div>
+  <h2>Примеры <span class="sym">работ</span></h2>
+  <p class="sub">Кольцо работ: тяните мышью или пальцем, крутите колесом, кликните карточку — она повернётся лицом. Наведение ставит кольцо на паузу.</p>
+  <div class="ring-stage" id="stage">
+    <div class="ring-glow"></div>
+    <div class="ring-tilt"><div class="ring" id="ring"></div></div>
+  </div>
+  <div class="cap"><b id="capT"></b><span id="capS"></span></div>
+</div></section>
+
+<section id="masters"><div class="wrap reveal">
+  <div class="kicker">◆ команда</div>
+  <h2>Наши <span class="sym">мастера</span></h2>
+  <div class="grid">
+    <div class="card master"><div class="ph"><div class="ava">А</div><img src="img/m1.jpg" alt="Анна" onerror="this.style.display='none'"></div><h3>Анна</h3><p>Стилист-колорист · 8 лет</p></div>
+    <div class="card master"><div class="ph"><div class="ava">М</div><img src="img/m2.jpg" alt="Мария" onerror="this.style.display='none'"></div><h3>Мария</h3><p>Маникюр и педикюр · 6 лет</p></div>
+    <div class="card master"><div class="ph"><div class="ava">Е</div><img src="img/m3.jpg" alt="Елена" onerror="this.style.display='none'"></div><h3>Елена</h3><p>Брови и lash · 5 лет</p></div>
+  </div>
+</div></section>
+
+<section id="reviews"><div class="wrap reveal">
+  <div class="kicker">✦ отзывы</div>
+  <h2>Говорят <span class="sym">клиенты</span></h2>
+  <div class="grid">
+    <div class="card review"><q>Записалась через бота за минуту, напомнили за сутки — очень удобно.</q><div class="who">Ольга · клиент 2 года</div></div>
+    <div class="card review"><q>Окно освободилось — бот сам предложил его мне. Сервис уровня.</q><div class="who">Ирина · клиент 1 год</div></div>
+    <div class="card review"><q>Цены как на сайте, без сюрпризов на кассе. Доверяю.</q><div class="who">Марина · клиент 3 года</div></div>
+  </div>
+</div></section>
+
+<section id="contact"><div class="wrap reveal">
+  <div class="kicker">➤ запись</div>
+  <h2>Контакты и <span class="sym">запись</span></h2>
+  <div class="contact">
+    <div class="info">
+      <p><svg class="ic" viewBox="0 0 24 24"><path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>[город, улица, дом — заменить]</p>
+      <p><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Ежедневно 10:00–20:00</p>
+      <p><svg class="ic" viewBox="0 0 24 24"><path d="M5 4h4l2 5-3 2a12 12 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg><a href="tel:+70000000000" style="color:var(--acc)">+7 (000) 000-00-00</a></p>
+      <p><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 4z"/></svg>Запись в Telegram и MAX — ссылка у администратора</p>
+      <p style="font-size:13px;margin-top:14px">Отмена — не позднее чем за 2 часа. Опоздание более 15 минут может сократить время услуги.</p>
+    </div>
+    <iframe class="form" src="/demo/form.html" title="Онлайн-запись"></iframe>
+  </div>
+</div></section>
+
+<footer>Салон «Моя Красота» · © 2026<br>
+<a class="powered" href="https://zefirot75-art.github.io/-/"><img src="/demo/img/icon.svg" alt="">Онлайн-запись работает на «Мой Салон Бот»</a>
+</footer>
+<script src="/demo/widget.js" defer></script>
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+const WORKS=[['img/w1.jpg','Скульптурный пучок','вечерний образ'],['img/w2.jpg','Голливудская волна','укладка'],['img/w3.jpg','Геометрическое каре','стрижка'],['img/w4.jpg','Балаяж','окрашивание'],['img/w5.jpg','Розовый melt','креативный цвет'],['img/w6.jpg','Коса-корона','плетение'],['img/w7.jpg','Хром-маникюр','nail-арт'],['img/w8.jpg','Lash-макро','ресницы']];
+const N=WORKS.length,STEP=360/N,R=300,ring=document.getElementById('ring'),stage=document.getElementById('stage');
+WORKS.forEach((w,i)=>{const f=document.createElement('figure');f.className='rc';f.style.transform=`rotateY(${i*STEP}deg) translateZ(${R}px)`;
+ f.innerHTML=`<div class="fb sym">✦</div><img src="${w[0]}" alt="${w[1]}" onerror="this.style.display='none'"><figcaption>${w[1]}</figcaption>`;
+ f.addEventListener('click',()=>{snap=-i*STEP});ring.appendChild(f)});
+const cards=[...ring.children];let ang=0,vel=14,drag=false,lx=0,snap=null,hover=false,last=performance.now();
+stage.addEventListener('pointerenter',()=>hover=true);stage.addEventListener('pointerleave',()=>hover=false);
+stage.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;snap=null;stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-lx;lx=e.clientX;ang+=dx*.3;vel=dx*.3*60});
+stage.addEventListener('pointerup',()=>drag=false);
+stage.addEventListener('wheel',e=>{e.preventDefault();ang+=e.deltaY*.06;snap=null},{passive:false});
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+ if(!drag){if(snap!==null){const d=snap-ang;ang+=d*Math.min(1,dt*6);vel=0;if(Math.abs(d)<.2){ang=snap;snap=null}}
+  else if(hover){vel*=.9}else{vel=vel*.95+14*.05}
+  ang+=vel*dt}
+ ring.style.transform=`rotateY(${ang}deg)`;
+ cards.forEach((c,i)=>{const depth=Math.cos((i*STEP+ang)*Math.PI/180);c.style.opacity=(.35+.65*(depth+1)/2).toFixed(2);c.style.zIndex=Math.round(depth*100)+100});
+ const front=((Math.round(-ang/STEP)%N)+N)%N;
+ document.getElementById('capT').textContent=WORKS[front][1];document.getElementById('capS').textContent=WORKS[front][2]+' · '+(front+1)+' / '+N;
+ requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
