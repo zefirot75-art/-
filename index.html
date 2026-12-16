@@ -3,58 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI-администратор салона · Telegram · MAX · ваш сайт</title>
-<meta name="description" content="Умный бот-администратор для салона красоты. Отвечает клиентам и ловит заявки 24/7 в Telegram, MAX и на вашем сайте.">
+<link rel="icon" type="image/svg+xml" href="https://24salonbot.ru.net/demo/img/icon.svg">
+<title>Мой Салон Бот — AI-администратор салона красоты</title>
+<meta name="description" content="Бот-администратор для салона красоты: отвечает и записывает клиентов 24/7 в Telegram, MAX и на вашем сайте. Демо 7 дней бесплатно.">
 <style>
-:root{--bg:#0e0e12;--panel:#17171f;--panel2:#1f1f2a;--accent:#e0218a;--mut:#8b8b9a;--ink:#f2f2f2;--ok:#2bb866;--warn:#f5a623}
+:root{--bg:#0e0e12;--panel:#17171f;--panel2:#1f1f2a;--accent:#e0218a;--accent2:#8a1b52;--blue:#2f9dff;--mut:#8b8b9a;--ink:#f2f2f2;--ok:#2bb866;--warn:#f5a623}
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
 body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+body:before{content:'';position:fixed;inset:0;z-index:-1;background:
+ radial-gradient(42% 34% at 12% 8%,#e0218a1f,transparent 70%),
+ radial-gradient(38% 30% at 88% 22%,#2f9dff14,transparent 70%),
+ radial-gradient(50% 40% at 50% 96%,#8a1b521a,transparent 70%)}
+::-webkit-scrollbar{width:10px}
+::-webkit-scrollbar-track{background:#0e0e12}
+::-webkit-scrollbar-thumb{background:linear-gradient(#e0218a,#8a1b52);border-radius:8px;border:2px solid #0e0e12}
+::-webkit-scrollbar-thumb:hover{background:#e0218a}
 .wrap{max-width:1080px;margin:0 auto;padding:0 22px}
 h1,h2,h3{font-family:Georgia,'Times New Roman',serif;font-weight:700}
-h1{font-size:46px;line-height:1.1;margin-bottom:18px}
+h1{font-size:44px;line-height:1.12;margin-bottom:18px}
 h1 em{color:var(--accent);font-style:normal}
 h2{font-size:32px;margin-bottom:16px}
 h2 span{color:var(--accent)}
-p.sub{color:var(--mut);font-size:17px;max-width:620px;margin-bottom:22px}
-nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0;gap:14px;flex-wrap:wrap}
-.logo{font-family:Georgia,serif;font-size:22px;color:var(--accent);font-weight:bold}
-nav a{color:var(--mut);text-decoration:none;margin-left:16px;font-size:14px}
-nav a:hover{color:var(--ink)}
-.btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:999px;padding:13px 28px;font-size:15px;cursor:pointer;text-decoration:none;margin-right:10px}
+p.sub{color:var(--mut);font-size:17px;max-width:640px;margin-bottom:22px}
+nav{position:sticky;top:0;z-index:60;backdrop-filter:blur(14px);background:#0e0e12d9;border-bottom:1px solid #ffffff10}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand img{width:36px;height:36px}
+.brand .logo{font-family:Georgia,serif;font-size:22px;color:var(--accent);font-weight:bold}
+nav a.nl{color:var(--mut);text-decoration:none;margin-left:16px;font-size:14px;position:relative;transition:color .25s}
+nav a.nl:hover,nav a.nl.active{color:var(--ink)}
+nav a.nl:after{content:'';position:absolute;left:0;bottom:-5px;width:0;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--blue));transition:width .3s}
+nav a.nl.active:after,nav a.nl:hover:after{width:100%}
+.btn{display:inline-block;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border:0;border-radius:999px;padding:13px 28px;font-size:15px;cursor:pointer;text-decoration:none;margin-right:10px;transition:transform .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-3px);box-shadow:0 0 26px rgba(224,33,138,.45)}
 .btn.ghost{background:transparent;border:1px solid var(--accent);color:var(--accent)}
-.hero{padding:38px 0 22px;display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
+.hero{padding:44px 0 26px;display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
 .badges{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
 .badge{background:var(--panel);padding:6px 12px;border-radius:999px;font-size:13px;color:var(--mut);border:1px solid #ffffff14}
 .hero-art{position:relative;height:420px;background:linear-gradient(160deg,#22222e,#14141c);border-radius:22px;border:1px solid #ffffff14;overflow:hidden}
-.mockup{position:absolute;background:#0a0a10;border-radius:16px;border:1px solid #ffffff20;padding:14px;font-size:13px;box-shadow:0 10px 40px rgba(224,33,138,.2)}
+.mockup{position:absolute;background:#0a0a10;border-radius:16px;border:1px solid #ffffff20;padding:14px;font-size:13px;box-shadow:0 10px 40px rgba(224,33,138,.2);animation:float 7s ease-in-out infinite}
 .mockup.tg{top:24px;left:24px;width:230px}
-.mockup.max{bottom:24px;right:24px;width:240px}
+.mockup.max{bottom:24px;right:24px;width:240px;animation-delay:1.4s}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .mhead{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;margin-bottom:10px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
 .mhead b{color:var(--ink)}
 .bubble{background:#2b2b3a;color:var(--ink);padding:8px 12px;border-radius:12px 12px 12px 4px;margin:6px 0;font-size:12.5px}
 .bubble.in{background:var(--accent);border-radius:12px 12px 4px 12px;margin-left:28px}
 .bubble small{display:block;color:#ffffff99;font-size:11px;margin-top:4px}
-section{padding:36px 0;border-top:1px solid #ffffff0d}
+section{padding:40px 0;border-top:1px solid #ffffff0d}
 .sec-num{color:var(--accent);font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
-.card{background:var(--panel);border:1px solid #ffffff10;border-radius:16px;padding:20px}
+.card{background:linear-gradient(160deg,var(--panel),#121218);border:1px solid #ffffff10;border-radius:16px;padding:20px;transition:transform .3s,box-shadow .3s,border-color .3s}
+.card:hover{transform:translateY(-6px);border-color:#e0218a55;box-shadow:0 0 22px rgba(224,33,138,.25)}
 .card h3{font-size:18px;margin-bottom:8px}
 .card p{color:var(--mut);font-size:14px}
-.card .ic{font-size:22px;margin-bottom:6px;display:block}
+.card .ic{font-size:22px;margin-bottom:6px;display:block;color:var(--accent)}
 .demo-row{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px}
 .demobox{background:var(--panel2);border-radius:16px;padding:18px;border:1px solid #ffffff14}
 .demobox h3{font-size:17px;margin-bottom:6px}
-.demobox .tag{display:inline-block;background:var(--accent);color:#fff;font-size:11px;padding:2px 8px;border-radius:6px;margin-right:6px}
-.demobox .tag.max{background:#0077ff}
+.tag{display:inline-block;background:var(--accent);color:#fff;font-size:11px;padding:2px 8px;border-radius:6px;margin-right:6px}
+.tag.max{background:var(--blue)}
 .chat{margin-top:12px}
 .chat .b{background:#0a0a10;border-radius:12px;padding:8px 12px;margin:6px 0;font-size:12.5px;max-width:85%}
 .chat .b.me{background:var(--accent);margin-left:auto;border-radius:12px 12px 4px 12px}
-.chat .b.max{background:#0077ff}
+.chat .b.max{background:var(--blue)}
 .chat .lbl{font-size:10px;color:var(--mut);margin-bottom:2px}
 .tariffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:14px}
-.tariff{background:var(--panel);border:1px solid #ffffff14;border-radius:18px;padding:22px}
+.tariff{background:var(--panel);border:1px solid #ffffff14;border-radius:18px;padding:22px;transition:transform .3s,box-shadow .3s}
+.tariff:hover{transform:translateY(-6px);box-shadow:0 0 24px rgba(224,33,138,.2)}
 .tariff.hot{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .tariff h3{font-size:20px;margin-bottom:4px}
 .tariff .price{font-size:32px;color:var(--accent);font-weight:bold;font-family:Georgia,serif;margin:6px 0}
@@ -62,30 +80,40 @@ section{padding:36px 0;border-top:1px solid #ffffff0d}
 .tariff ul{list-style:none;margin-top:10px}
 .tariff li{padding:4px 0;font-size:13px;color:var(--mut);border-bottom:1px dashed #ffffff0d}
 .tariff li:before{content:'✓ ';color:var(--ok)}
-.faq details{background:var(--panel);border-radius:12px;padding:14px 18px;margin:8px 0;cursor:pointer;border:1px solid #ffffff10}
+.faq details{background:var(--panel);border-radius:12px;padding:14px 18px;margin:8px 0;cursor:pointer;border:1px solid #ffffff10;transition:border-color .25s}
+.faq details[open]{border-color:#e0218a44}
 .faq summary{font-weight:600;outline:none}
 .faq p{color:var(--mut);margin-top:8px;font-size:14px}
-.lead-form{background:var(--panel2);border-radius:18px;padding:22px;border:1px solid #ffffff14}
-.lead-form iframe{width:100%;height:580px;border:0;border-radius:12px;background:#fff}
-.lead-side p{color:var(--mut);font-size:14px;margin:6px 0}
 .contact-2{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.lead-form{background:var(--panel2);border-radius:18px;padding:22px;border:1px solid #ffffff14}
+.lead-form iframe{width:100%;height:600px;border:0;border-radius:12px;background:#fff}
+.lead-side p{color:var(--mut);font-size:14px;margin:6px 0}
+.lead-side a{color:var(--accent)}
+.phone-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.phone-row a.tel{color:var(--accent);font-size:17px;font-weight:600;text-decoration:none}
+.copybtn{background:var(--panel);border:1px solid #ffffff22;color:var(--mut);border-radius:999px;padding:5px 14px;font-size:12px;cursor:pointer;transition:color .2s,border-color .2s}
+.copybtn:hover{color:var(--ink);border-color:var(--accent)}
+.copybtn.done{color:var(--ok);border-color:var(--ok)}
 footer{border-top:1px solid #ffffff12;margin-top:44px;padding:22px 0;color:var(--mut);font-size:13px;text-align:center}
-@media(max-width:820px){.hero{grid-template-columns:1fr}.hero-art{height:320px}.mockup.max{display:none}.demo-row,.contact-2{grid-template-columns:1fr}h1{font-size:34px}h2{font-size:26px}}
+footer img{width:26px;height:26px;vertical-align:middle;margin-right:8px}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
+.reveal.in{opacity:1;transform:none}
+@media(max-width:820px){.hero{grid-template-columns:1fr}.hero-art{height:320px}.mockup.max{display:none}.demo-row,.contact-2{grid-template-columns:1fr}h1{font-size:32px}h2{font-size:26px}nav a.nl{margin-left:10px;font-size:13px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav>
-    <div class="logo">AI-администратор салона</div>
-    <div>
-      <a href="#channels">Каналы</a>
-      <a href="#demo">Вживую</a>
-      <a href="#tariffs">Тарифы</a>
-      <a href="#faq">FAQ</a>
-      <a href="#contact">Контакты</a>
-    </div>
-  </nav>
+<nav><div class="wrap">
+  <a class="brand" href="/"><img src="https://24salonbot.ru.net/demo/img/icon.svg" alt="Мой Салон Бот"><span class="logo">Мой Салон Бот</span></a>
+  <div>
+    <a class="nl" href="#channels">Каналы</a>
+    <a class="nl" href="#demo">Вживую</a>
+    <a class="nl" href="#tariffs">Тарифы</a>
+    <a class="nl" href="#faq">FAQ</a>
+    <a class="nl" href="#contact">Контакты</a>
+  </div>
+</div></nav>
 
+<div class="wrap">
   <section class="hero">
     <div>
       <div class="badges">
@@ -93,8 +121,8 @@ footer{border-top:1px solid #ffffff12;margin-top:44px;padding:22px 0;color:var(-
         <div class="badge">⚡ Ответ за секунды</div>
         <div class="badge">📲 Не нужно устанавливать</div>
       </div>
-      <h1>Умный администратор<br>для вашего салона —<br>в <em>Telegram</em>, <em>MAX</em><br>и на вашем <em>сайте</em></h1>
-      <p class="sub">Бот отвечает клиентам своими словами, подбирает окна, ловит заявки и напоминает о визитах. Вы работаете или спите — он не пропускает ни одного клиента.</p>
+      <h1>Умный администратор для вашего салона — в <em>Telegram</em>, <em>MAX</em> и на вашем <em>сайте</em></h1>
+      <p class="sub">«Мой Салон Бот» отвечает клиентам своими словами, подбирает окна, ловит заявки и напоминает о визитах. Вы работаете или спите — он не пропускает ни одного клиента.</p>
       <a class="btn" href="#contact">Попробовать 7 дней бесплатно</a>
       <a class="btn ghost" href="#demo">Посмотреть вживую</a>
     </div>
@@ -109,46 +137,46 @@ footer{border-top:1px solid #ffffff12;margin-top:44px;padding:22px 0;color:var(-
         <div class="bubble in">✅ Запись №42<br>Напомню за сутки и за 2 часа</div>
       </div>
       <div class="mockup max">
-        <div class="mhead"><span class="dot" style="background:#0077ff"></span><b>MAX</b> · онлайн</div>
+        <div class="mhead"><span class="dot" style="background:var(--blue);box-shadow:0 0 8px var(--blue)"></span><b>MAX</b> · онлайн</div>
         <div class="bubble">А у вас есть парковка?</div>
         <div class="bubble in">Да, подземная на −1 этаже.<br>Заезд с улицы Садовой, 2 часа бесплатно 🅿</div>
       </div>
     </div>
   </section>
 
-  <section id="problem">
+  <section id="problem" class="reveal">
     <div class="sec-num">01 · Проблема</div>
-    <h2>Где теряются <span>клиенты 💸</span></h2>
-    <p class="sub">Каждое неотвеченное сообщение — это клиент, ушедший к конкуренту. Одна заявка в день × 2 500 ₽ × 30 дней = <b style="color:var(--accent)">75 000 ₽ упущенной выручки в месяц</b>.</p>
+    <h2>Где теряются <span>клиенты</span></h2>
+    <p class="sub">Каждое неотвеченное сообщение — клиент, ушедший к конкуренту. Одна заявка в день × 2 500 ₽ × 30 дней = <b style="color:var(--accent)">75 000 ₽ упущенной выручки в месяц</b>.</p>
     <div class="grid">
-      <div class="card"><span class="ic">🌙</span><h3>Ночь и выходные</h3><p>Клиент пишет в 23:47 — администратор спит. Утром он уже у конкурента.</p></div>
+      <div class="card"><span class="ic">☾</span><h3>Ночь и выходные</h3><p>Клиент пишет в 23:47 — администратор спит. Утром он уже у конкурента.</p></div>
       <div class="card"><span class="ic">⏳</span><h3>Час пик в зале</h3><p>Сообщения ждут ответа часами, пока администратор занят клиентами.</p></div>
-      <div class="card"><span class="ic">📉</span><h3>Забытые напоминания</h3><p>Клиент не пришёл — салон потерял час мастера и расходные материалы.</p></div>
+      <div class="card"><span class="ic">✕</span><h3>Забытые напоминания</h3><p>Клиент не пришёл — салон потерял час мастера и расходные материалы.</p></div>
     </div>
   </section>
 
-  <section id="channels">
+  <section id="channels" class="reveal">
     <div class="sec-num">02 · Все каналы клиента</div>
     <h2>Один бот — <span>четыре точки касания</span></h2>
-    <p class="sub">Клиент пишет там, где ему удобно. Все заявки, переписки и напоминания собираются в единую базу владельца. Не нужно переучивать администратора.</p>
+    <p class="sub">Клиент пишет там, где ему удобно. Все заявки, переписки и напоминания собираются в единую базу владельца.</p>
     <div class="grid">
       <div class="card"><span class="ic" style="color:#29a9df">✈</span><h3>Telegram</h3><p>Для миллениалов и тех, кто живёт в Telegram. Бот с кнопками и клавиатурой.</p></div>
-      <div class="card"><span class="ic" style="color:#0077ff">💬</span><h3>MAX</h3><p>Российский мессенджер. Подойдёт старшему поколению и тем, кто боится «чужого».</p></div>
-      <div class="card"><span class="ic">📋</span><h3>Форма на вашем сайте</h3><p>Плавающая кнопка-виджет: встраивается в любой сайт одной строкой.</p></div>
-      <div class="card"><span class="ic">🌐</span><h3>Лендинг под ключ</h3><p>Если у салона нет сайта — сделаем за день: услуги, цены, мастера, отзывы, запись.</p></div>
+      <div class="card"><span class="ic" style="color:var(--blue)">💬</span><h3>MAX</h3><p>Российский мессенджер. Подойдёт старшему поколению.</p></div>
+      <div class="card"><span class="ic">▤</span><h3>Форма на вашем сайте</h3><p>Плавающая кнопка-виджет: встраивается в любой сайт одной строкой.</p></div>
+      <div class="card"><span class="ic">◈</span><h3>Лендинг под ключ</h3><p>Если сайта нет — сделаем за день: услуги, цены, мастера, отзывы, запись.</p></div>
     </div>
   </section>
 
-  <section id="demo">
+  <section id="demo" class="reveal">
     <div class="sec-num">03 · Вживую</div>
-    <h2>Так это <span>выглядит в жизни 📱</span></h2>
+    <h2>Так это <span>выглядит в жизни</span></h2>
     <p class="sub">Клиент пишет своими словами — бот понимает и ловит заявку. Владелец получает уведомление мгновенно.</p>
     <div class="demo-row">
       <div class="demobox">
         <h3><span class="tag">Telegram</span> Запись на услугу</h3>
         <div class="chat">
           <div class="lbl">Клиент</div><div class="b">Хочу к Екатерине на маникюр в субботу после обеда</div>
-          <div class="lbl">Бот</div><div class="b">Свободные окна субботы: 13:00, 15:00, 17:00 🕒</div>
+          <div class="lbl">Бот</div><div class="b">Свободные окна субботы: 13:00, 15:00, 17:00</div>
           <div class="lbl">Клиент</div><div class="b">15:00, телефон +7 999 123-45-67</div>
           <div class="lbl">Бот</div><div class="b">✅ Запись №42 подтверждена. Напомню за сутки и за 2 часа.</div>
         </div>
@@ -157,112 +185,85 @@ footer{border-top:1px solid #ffffff12;margin-top:44px;padding:22px 0;color:var(-
         <h3><span class="tag max">MAX</span> Вопрос о салоне</h3>
         <div class="chat">
           <div class="lbl">Клиент</div><div class="b max">А у вас есть скидки для пенсионеров?</div>
-          <div class="lbl">Бот</div><div class="b max">По будням до 14:00 — скидка 15% на все услуги. Могу записать? 🙂</div>
+          <div class="lbl">Бот</div><div class="b max">По будням до 14:00 — скидка 15% на все услуги. Могу записать?</div>
           <div class="lbl">Клиент</div><div class="b max">Да, на среду утро, педикюр</div>
-          <div class="lbl">Бот</div><div class="b max">Окна среды: 10:00, 12:00. Напишите телефон — закреплю 📱</div>
+          <div class="lbl">Бот</div><div class="b max">Окна среды: 10:00, 12:00. Напишите телефон — закреплю.</div>
         </div>
       </div>
     </div>
-    <p style="margin-top:20px;color:var(--mut);font-size:13px">🔥 Владелец получает уведомление с кнопками: подтверждена · выполнена · отмена · неявка. История всех заявок — в команде <code style="background:#ffffff14;padding:2px 6px;border-radius:4px">/leads</code>.</p>
+    <p style="margin-top:20px;color:var(--mut);font-size:13px">🔥 Владелец получает уведомление с кнопками: подтверждена · выполнена · отмена · неявка. История заявок — команда /leads.</p>
   </section>
 
-  <section>
+  <section class="reveal">
     <div class="sec-num">04 · Умная память</div>
-    <h2>Не просто ответы — <span>помощник салона 🧠</span></h2>
+    <h2>Не просто ответы — <span>помощник салона</span></h2>
     <div class="grid">
       <div class="card"><span class="ic">⏰</span><h3>Напоминания</h3><p>За 24 часа и за 2 часа до визита — меньше неявок и опозданий.</p></div>
-      <div class="card"><span class="ic">♻</span><h3>Лист ожидания</h3><p>Отменённая запись автоматически уходит тем, кто хотел это время. Пустых окон нет.</p></div>
-      <div class="card"><span class="ic">❌</span><h3>Отмены одним словом</h3><p>Клиент пишет «отменить запись» — окно освобождается, владелец видит причину.</p></div>
-      <div class="card"><span class="ic">📊</span><h3>Аналитика</h3><p>Видно, какие услуги спрашивают чаще и на какое время — планируйте загрузку мастеров.</p></div>
+      <div class="card"><span class="ic">♻</span><h3>Лист ожидания</h3><p>Отменённая запись автоматически уходит тем, кто хотел это время.</p></div>
+      <div class="card"><span class="ic">✕</span><h3>Отмены одним словом</h3><p>Клиент пишет «отменить запись» — окно освобождается, владелец видит причину.</p></div>
+      <div class="card"><span class="ic">▦</span><h3>Единый журнал</h3><p>Телефонные записи администратора попадают в тот же журнал: двойных броней нет.</p></div>
     </div>
   </section>
 
-  <section>
-    <div class="sec-num">05 · Честность</div>
-    <h2>Бот не обманывает <span>ваших клиентов 🤝</span></h2>
-    <p class="sub">Ответы строятся по базе знаний вашего салона: услуги, цены, часы работы, FAQ. Если услуги нет в базе — бот честно предложит заявку или звонок администратору.</p>
+  <section class="reveal">
+    <div class="sec-num">05 · Честность и закон</div>
+    <h2>Бот не обманывает <span>ваших клиентов</span></h2>
     <div class="grid">
-      <div class="card"><span class="ic">🚫</span><h3>Не выдумывает акции</h3><p>Никаких «скидок 50% в 3 ночи» — только то, что есть в прайсе.</p></div>
-      <div class="card"><span class="ic">🕐</span><h3>Не обещает окна</h3><p>Свободное время показывает только если оно реально свободно в журнале.</p></div>
-      <div class="card"><span class="ic">📞</span><h3>Передаёт администратору</h3><p>Сложный вопрос или каприз — бот ловит контакт и зовёт человека.</p></div>
+      <div class="card"><span class="ic">🚫</span><h3>Не выдумывает акции</h3><p>Отвечает только по базе знаний салона: услуги, цены, часы, FAQ.</p></div>
+      <div class="card"><span class="ic">🕐</span><h3>Не обещает окна</h3><p>Показывает только реально свободные слоты; занятое — честно «занято».</p></div>
+      <div class="card"><span class="ic">🇷🇺</span><h3>Данные в России</h3><p>База клиентов — облако cloud.ru; оператор ПД — ваше ИП; договор и закрывающие.</p></div>
     </div>
   </section>
 
-  <section>
-    <div class="sec-num">06 · Закон и данные</div>
-    <h2>152-ФЗ и <span>безопасность 🇷🇺</span></h2>
-    <div class="grid">
-      <div class="card"><span class="ic">🏢</span><h3>Данные в России</h3><p>База клиентов — на серверах cloud.ru (резидент РФ). Оператор ПД — ваше ИП.</p></div>
-      <div class="card"><span class="ic">🧠</span><h3>Российский мозг</h3><p>AI-модель GigaChat от Сбера. Обработка запросов — в РФ, без утечек за границу.</p></div>
-      <div class="card"><span class="ic">📄</span><h3>Договор и закрывающие</h3><p>ИП, договор оказания услуг, акты. Всё официально для вашей бухгалтерии.</p></div>
-    </div>
-  </section>
-
-  <section id="tariffs">
-    <div class="sec-num">07 · Условия</div>
-    <h2>Попробуйте на своём салоне <span>бесплатно 🎁</span></h2>
+  <section id="tariffs" class="reveal">
+    <div class="sec-num">06 · Условия</div>
+    <h2>Попробуйте на своём салоне <span>бесплатно</span></h2>
     <p class="sub">Настроим бота под ваш салон, заполним услуги и цены, дадим QR-код на ресепшен. Всё включено: хостинг, обновления, поддержка. Без годовых договоров.</p>
     <div class="tariffs">
       <div class="tariff">
         <h3>Демо</h3>
         <div class="price">0 ₽<small> / 7 дней</small></div>
-        <ul>
-          <li>Все функции</li>
-          <li>Настройка под ваш салон</li>
-          <li>QR-код и картинка для соцсетей</li>
-          <li>Отмена в один клик</li>
-        </ul>
+        <ul><li>Все функции</li><li>Настройка под ваш салон</li><li>QR-код и картинка для соцсетей</li><li>Отмена в один клик</li></ul>
       </div>
       <div class="tariff hot">
         <h3>Пилотный месяц</h3>
         <div class="price">1 500 ₽<small> / мес</small></div>
-        <ul>
-          <li>Все функции</li>
-          <li>Все каналы: TG + MAX + сайт</li>
-          <li>Поддержка и обновления</li>
-          <li>Один упущенный клиент = 2 500 ₽</li>
-        </ul>
+        <ul><li>Все функции и каналы</li><li>Поддержка и обновления</li><li>Лендинг +500 ₽/мес</li><li>Один упущенный клиент = 2 500 ₽</li></ul>
       </div>
       <div class="tariff">
         <h3>Стандарт</h3>
         <div class="price">2 500 ₽<small> / мес</small></div>
-        <ul>
-          <li>Всё из пилота</li>
-          <li>Расширенная аналитика</li>
-          <li>Приоритетная поддержка</li>
-          <li>Лендинг под ключ — в подарок</li>
-        </ul>
+        <ul><li>Всё из пилота</li><li>Лендинг включён</li><li>Приоритетная поддержка</li><li>Свой домен: настройка 1500 ₽ разово</li></ul>
       </div>
     </div>
-    <p style="margin-top:18px;color:var(--mut);font-size:13px">Дополнительно: <b>Лендинг под ключ 5 000 ₽</b> разово (или бесплатно на тарифе «Стандарт»). Оплата — ЮKassa, карта, СБП, с чеком.</p>
+    <p style="margin-top:18px;color:var(--mut);font-size:13px">Отдельные услуги: <b>кастом-дизайн сайта по пожеланиям владельца — 15 000 ₽</b> разово; лендинг под ключ без подписки — 5 000 ₽. Оплата: ЮKassa, карта, СБП, с чеком.</p>
   </section>
 
-  <section id="faq">
-    <div class="sec-num">08 · FAQ</div>
+  <section id="faq" class="reveal">
+    <div class="sec-num">07 · FAQ</div>
     <h2>Отвечаем на <span>частые вопросы</span></h2>
     <div class="faq">
-      <details><summary>У нас уже Dikidi / YClients — бот заменит их?</summary><p>Нет. Бот не заменяет журнал записей — он добавляет диалог 24/7, напоминания и лист ожидания. Ваш администратор работает как раньше, только без ночных сообщений.</p></details>
-      <details><summary>AI напутает в ответах и потеряет клиента?</summary><p>Бот отвечает только по базе знаний вашего салона. Не знает — предложит заявку или звонок. Репутация салона под защитой.</p></details>
-      <details><summary>Наши данные (клиенты, телефоны) — где лежат?</summary><p>В РФ, на облаке cloud.ru (резидент Минцифры). Оператор ПД — ваше ИП, договор подписываем перед запуском.</p></details>
-      <details><summary>Что нужно делать нам?</summary><p>При запуске: прислать список услуг, цен, часов работы и контактов. Дальше — 15 минут в неделю на проверку заявок и ответы на сложные вопросы.</p></details>
-      <details><summary>Можно отключить в любой момент?</summary><p>Да. Без штрафов, без годовых договоров. Оплата помесячная.</p></details>
+      <details><summary>У нас уже Dikidi / YClients — бот заменит их?</summary><p>Нет. Бот добавляет диалог 24/7, напоминания и лист ожидания поверх вашего журнала. Администратор работает как раньше, только без ночных сообщений.</p></details>
+      <details><summary>AI напутает и потеряет клиента?</summary><p>Бот отвечает только по базе знаний салона. Не знает — предложит заявку или звонок администратору.</p></details>
+      <details><summary>Мы принимаем записи по телефону — будут расхождения?</summary><p>Нет: администратор вносит телефонную запись командой /book в тот же журнал, и бот сразу закрывает это окно для онлайн-брони.</p></details>
+      <details><summary>Где лежат данные клиентов?</summary><p>В РФ, на облаке cloud.ru. Оператор персональных данных — ваше ИП, договор подписываем перед запуском.</p></details>
+      <details><summary>Можно отключить в любой момент?</summary><p>Да. Без штрафов и годовых договоров, оплата помесячная.</p></details>
     </div>
   </section>
 
-  <section id="contact">
-    <div class="sec-num">09 · Попробовать</div>
+  <section id="contact" class="reveal">
+    <div class="sec-num">08 · Попробовать</div>
     <h2>Заполните форму — <span>свяжемся за час</span></h2>
     <div class="contact-2">
       <div class="lead-side">
-        <p>✉ Заявка придёт нам в Telegram и MAX — да, мы сами свой продукт и используем.</p>
-        <p>📞 Или позвоните / напишите напрямую:</p>
+        <p>✉ Заявка придёт нам в Telegram и MAX — да, мы сами пользуемся своим продуктом.</p>
         <p style="color:var(--ink);font-size:17px;margin-top:10px"><b>Игорь</b></p>
-        <p>Телефон: <a href="tel:+70000000000" style="color:var(--accent)">+7 (___) ___-__-__</a></p>
-        <p>Telegram: <a href="https://t.me/Zefirot" style="color:var(--accent)">@Zefirot</a></p>
-        <p style="margin-top:14px"><b>Демо-лендинг:</b><br><a href="https://24salonbot.ru.net/demo/" style="color:var(--accent)">24salonbot.ru.net/demo</a> — покажите владельцу на телефоне.</p>
+        <div class="phone-row" id="phoneRow"><span style="color:var(--mut)">Телефон: уточняется — напишите в Telegram, ответим за час</span></div>
+        <p>Telegram: <a id="tgLink" href="https://t.me/Zefirot">@Zefirot</a></p>
+        <p style="margin-top:14px"><b>Демо-лендинг салона:</b><br><a href="https://24salonbot.ru.net/demo/">24salonbot.ru.net/demo</a> — покажите владельцу на телефоне.</p>
         <p><b>Демо-боты:</b></p>
-        <p>Telegram: <a href="https://t.me/my_salon_test_igor_bot" style="color:var(--accent)">@my_salon_test_igor_bot</a></p>
-        <p>MAX: напишите боту «Моя Красота» в поиске MAX</p>
+        <p>Telegram: <a id="botLink" href="https://t.me/my_salon_test_igor_bot">@my_salon_test_igor_bot</a></p>
+        <p id="maxHint">MAX: бот «Моя Красота» в поиске MAX</p>
       </div>
       <div class="lead-form">
         <iframe src="https://24salonbot.ru.net/demo/form.html" title="Форма заявки"></iframe>
@@ -270,7 +271,40 @@ footer{border-top:1px solid #ffffff12;margin-top:44px;padding:22px 0;color:var(-
     </div>
   </section>
 
-  <footer>AI-администратор салона · Telegram · MAX · сайт · © 2026</footer>
+  <footer><img src="https://24salonbot.ru.net/demo/img/icon.svg" alt="">Мой Салон Бот · AI-администратор салона красоты · © 2026</footer>
 </div>
+
+<script>
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .1 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+const links = [...document.querySelectorAll('nav a.nl')];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + e.target.id));
+}), { rootMargin: '-40% 0px -55% 0px' });
+['channels', 'demo', 'tariffs', 'faq', 'contact'].forEach(id => { const el = document.getElementById(id); if (el) spy.observe(el); });
+(async () => {
+  try {
+    const r = await fetch('https://24salonbot.ru.net/contacts.json', { cache: 'no-store' });
+    if (!r.ok) return;
+    const c = await r.json();
+    const digits = (c.phone || '').replace(/\D/g, '');
+    if (digits.length >= 11) {
+      const row = document.getElementById('phoneRow');
+      row.innerHTML = '';
+      const a = document.createElement('a'); a.className = 'tel'; a.href = 'tel:+' + digits; a.textContent = c.phone;
+      const b = document.createElement('button'); b.className = 'copybtn'; b.type = 'button'; b.textContent = 'копировать';
+      b.onclick = async () => {
+        try { await navigator.clipboard.writeText(c.phone); } catch (_) {}
+        b.textContent = 'скопировано ✓'; b.classList.add('done');
+        setTimeout(() => { b.textContent = 'копировать'; b.classList.remove('done'); }, 1600);
+      };
+      row.append(a, b);
+    }
+    if (c.tg) { const t = document.getElementById('tgLink'); t.href = 'https://t.me/' + c.tg.replace('@', ''); t.textContent = c.tg; }
+    if (c.bot_tg) { const bl = document.getElementById('botLink'); bl.href = c.bot_tg; bl.textContent = c.bot_tg.replace('https://t.me/', '@'); }
+    if (c.max_hint) document.getElementById('maxHint').textContent = 'MAX: ' + c.max_hint;
+  } catch (_) {}
+})();
+</script>
 </body>
 </html>
