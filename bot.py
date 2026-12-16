@@ -1,8 +1,10 @@
 import os
 import re
+import json
 import base64
 import logging
 import asyncio
+from string import Template
 from contextlib import closing
 from datetime import datetime, timedelta
 
@@ -23,6 +25,8 @@ MAX_WEBHOOK_SECRET = os.environ.get("MAX_WEBHOOK_SECRET", "")
 SITE_TOKEN = os.environ.get("SITE_TOKEN", "SiteSecret2026")
 PAY_LINK = os.environ.get("PAY_LINK", "")
 DIKIDI_URL = os.environ.get("DIKIDI_URL", "")
+PUBLIC_BASE = os.environ.get("PUBLIC_BASE", "https://24salonbot.ru.net")
+BOT_TG_LINK = os.environ.get("BOT_TG_LINK", "https://t.me/my_salon_test_igor_bot")
 YK_SHOP_ID = os.environ.get("YK_SHOP_ID", "")
 YK_SECRET_KEY = os.environ.get("YK_SECRET_KEY", "")
 YK_API = "https://api.yookassa.ru/v3"
@@ -48,6 +52,139 @@ BASE_PROMPT = (f"Ты — дружелюбный администратор са
                "ПРАВИЛА ЧЕСТНОСТИ: не выдумывай услуги, цены, акции и наличие мастеров; если не уверен — предложи "
                "оставить заявку или позвонить администратору. Не обещай точное время записи без списка свободных окон.")
 
+DEFAULT_CONFIG = {
+    "phone": "", "address": "[город, улица, дом — заменить]",
+    "hours": "Ежедневно 10:00–20:00", "hero": "/demo/img/hero.jpg", "accent": "#e0218a",
+    "services": [["Женская стрижка", "60 мин · консультация и укладка", "1500 ₽"],
+                 ["Мужская стрижка", "45 мин · машинка / ножницы", "1000 ₽"],
+                 ["Окрашивание", "от 120 мин · сложные техники", "от 3500 ₽"],
+                 ["Маникюр", "60 мин · гель-лак", "1200 ₽"],
+                 ["Педикюр", "90 мин · аппаратный", "1800 ₽"],
+                 ["Укладка", "40 мин · вечерние образы", "900 ₽"]],
+    "masters": [["Анна", "Стилист-колорист · 8 лет", "/demo/img/m1.jpg"],
+                ["Мария", "Маникюр и педикюр · 6 лет", "/demo/img/m2.jpg"],
+                ["Елена", "Брови и lash · 5 лет", "/demo/img/m3.jpg"]],
+    "works": [["/demo/img/w1.jpg", "Скульптурный пучок", "вечерний образ"],
+              ["/demo/img/w2.jpg", "Голливудская волна", "укладка"],
+              ["/demo/img/w3.jpg", "Геометрическое каре", "стрижка"],
+              ["/demo/img/w4.jpg", "Балаяж", "окрашивание"],
+              ["/demo/img/w5.jpg", "Розовый melt", "креативный цвет"],
+              ["/demo/img/w6.jpg", "Коса-корона", "плетение"],
+              ["/demo/img/w7.jpg", "Хром-маникюр", "nail-арт"],
+              ["/demo/img/w8.jpg", "Lash-макро", "ресницы"]],
+    "reviews": [["Записалась через бота за минуту, напомнили за сутки — очень удобно.", "Ольга · клиент 2 года"],
+                ["Окно освободилось — бот сам предложил его мне. Сервис уровня.", "Ирина · клиент 1 год"],
+                ["Цены как на сайте, без сюрпризов на кассе. Доверяю.", "Марина · клиент 3 года"]],
+}
+
+SITE_TEMPLATE = Template("""<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/demo/img/icon.svg">
+<title>${name} — салон красоты · запись онлайн</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Marck+Script&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0a0c;--panel:#141419;--acc:${accent};--ink:#f4f2f3;--mut:#a09aa2;--glow:0 0 24px ${accent}59}
+*{box-sizing:border-box;margin:0;padding:0}html{scroll-behavior:smooth}
+body{font-family:Manrope,system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.65;overflow-x:hidden}
+.wrap{max-width:1100px;margin:0 auto;padding:0 22px}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600}
+.script{font-family:'Marck Script',cursive;color:var(--acc);text-shadow:0 0 18px ${accent}73}
+nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);background:#0a0a0ccc;border-bottom:1px solid #ffffff10}
+nav .wrap{display:flex;justify-content:space-between;align-items:center;padding:14px 22px}
+.logo{font-family:'Marck Script',cursive;font-size:26px;color:var(--acc)}
+nav a.nl{color:var(--mut);text-decoration:none;margin-left:18px;font-size:14px;transition:color .25s}
+nav a.nl:hover{color:var(--ink)}
+.hero{position:relative;min-height:82vh;display:flex;align-items:center;overflow:hidden}
+.hero-bg{position:absolute;inset:-6%;background:url('${hero}') center/cover no-repeat,radial-gradient(60% 80% at 70% 30%,#3a1226 0%,#0a0a0c 70%);animation:kb 26s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.12) translate(-2%,-3%)}}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,#0a0a0cf2 0%,#0a0a0cb8 45%,#0a0a0c33 100%),linear-gradient(0deg,#0a0a0c 0%,transparent 30%)}
+.hero .wrap{position:relative;z-index:2;padding:60px 22px}
+.hero h1{font-size:52px;line-height:1.1;margin:10px 0 16px}
+.hero .script{font-size:38px;display:block}
+.hero p{color:var(--mut);max-width:520px;font-size:17px;margin-bottom:26px}
+.btn{position:relative;display:inline-block;overflow:hidden;background:linear-gradient(135deg,var(--acc),#5a1236);color:#fff;border:0;border-radius:999px;padding:15px 34px;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none;transition:transform .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-3px);box-shadow:var(--glow)}
+.btn.ghost{background:transparent;border:1px solid var(--acc);color:var(--acc);margin-left:12px}
+section{padding:56px 0;border-top:1px solid #ffffff0c}
+.kicker{color:var(--acc);letter-spacing:.22em;font-size:12px;text-transform:uppercase;margin-bottom:10px}
+h2{font-size:36px;margin-bottom:14px}
+.sub{color:var(--mut);max-width:640px;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:linear-gradient(160deg,var(--panel),#101014);border:1px solid #ffffff12;border-radius:18px;padding:22px;transition:transform .3s,border-color .3s,box-shadow .3s}
+.card:hover{transform:translateY(-7px);border-color:${accent}66;box-shadow:var(--glow)}
+.card h3{font-size:21px;margin:8px 0 6px}.card p{color:var(--mut);font-size:14px}
+.price{color:var(--acc);font-weight:700;font-size:17px}
+.master{text-align:center}.master .ph{position:relative;height:280px;border-radius:14px;overflow:hidden;margin-bottom:14px;background:radial-gradient(70% 70% at 50% 30%,#3a1226,#141419)}
+.master .ph .ava{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:64px;color:${accent}88}
+.master img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;transition:transform .5s}
+.master:hover img{transform:scale(1.07)}
+.ring-stage{position:relative;height:430px;perspective:2500px;margin:10px auto 0;max-width:900px;cursor:grab;touch-action:pan-y}
+.ring-tilt{position:absolute;inset:0;transform:rotateX(-5deg);transform-style:preserve-3d}
+.ring{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+.rc{position:absolute;left:-110px;top:-150px;width:220px;height:300px;border-radius:12px;overflow:hidden;background:radial-gradient(70% 70% at 50% 30%,#3a1226,#141419);border:1px solid #ffffff18;backface-visibility:hidden}
+.rc img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover}
+.rc .fb{position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;font-size:40px;color:${accent}77}
+.rc figcaption{position:absolute;left:0;right:0;bottom:0;padding:10px 12px;font-size:13px;background:linear-gradient(0deg,#0a0a0ce6,transparent)}
+.ring-glow{position:absolute;left:50%;top:55%;width:520px;height:180px;transform:translate(-50%,-50%);background:radial-gradient(50% 50% at 50% 50%,${accent}2e,transparent 70%);filter:blur(10px)}
+.cap{text-align:center;margin-top:8px;color:var(--mut);font-size:14px}
+.cap b{color:var(--ink);font-family:'Cormorant Garamond',serif;font-size:20px;display:block}
+.review q{quotes:'❝' '❞';font-family:'Cormorant Garamond',serif;font-size:18px}
+.review .who{color:var(--mut);font-size:13px;margin-top:10px}
+.contact{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start}
+.info p{color:var(--mut);margin:8px 0}
+iframe.form{width:100%;height:620px;border:0;border-radius:18px;box-shadow:var(--glow)}
+footer{border-top:1px solid #ffffff10;padding:26px 0;color:var(--mut);font-size:13px;text-align:center}
+footer .powered{display:inline-flex;align-items:center;gap:8px;margin-top:10px;color:var(--mut);text-decoration:none}
+footer .powered:hover{color:var(--ink)}
+footer .powered img{width:22px;height:22px}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s,transform .7s}.reveal.in{opacity:1;transform:none}
+@media(max-width:860px){.hero h1{font-size:36px}.contact{grid-template-columns:1fr}.ring-stage{height:330px;transform:scale(.72);transform-origin:top center}}
+</style></head><body>
+<nav><div class="wrap"><div class="logo">${name}</div>
+<div><a class="nl" href="#services">Услуги</a><a class="nl" href="#works">Работы</a><a class="nl" href="#masters">Мастера</a><a class="nl" href="#contact">Запись</a></div></div></nav>
+<header class="hero"><div class="hero-bg"></div><div class="hero-shade"></div>
+<div class="wrap"><span class="script">красота, которой доверяют</span>
+<h1>Салон «${name}»<br>оригинальные стрижки и уход</h1>
+<p>${hours}. Онлайн-запись за 30 секунд: администратор-бот подберёт окно, подтвердит визит и напомнит о нём.</p>
+<a class="btn" href="#contact">Записаться онлайн</a><a class="btn ghost" href="#works">Смотреть работы</a></div></header>
+<section id="services"><div class="wrap reveal"><div class="kicker">❖ услуги</div><h2>Услуги и цены</h2><div class="grid">${services}</div></div></section>
+<section id="works"><div class="wrap reveal"><div class="kicker">✧ портфолио</div><h2>Примеры работ</h2>
+<p class="sub">Кольцо работ: тяните мышью или пальцем, крутите колесом, кликните карточку — она повернётся лицом.</p>
+<div class="ring-stage" id="stage"><div class="ring-glow"></div><div class="ring-tilt"><div class="ring" id="ring"></div></div></div>
+<div class="cap"><b id="capT"></b><span id="capS"></span></div></div></section>
+<section id="masters"><div class="wrap reveal"><div class="kicker">◆ команда</div><h2>Наши мастера</h2><div class="grid">${masters}</div></div></section>
+<section id="reviews"><div class="wrap reveal"><div class="kicker">✦ отзывы</div><h2>Говорят клиенты</h2><div class="grid">${reviews}</div></div></section>
+<section id="contact"><div class="wrap reveal"><div class="kicker">➤ запись</div><h2>Контакты и запись</h2>
+<div class="contact"><div class="info"><p>📍 ${address}</p><p>🕒 ${hours}</p><p>${phone_line}</p>
+<p style="font-size:13px;margin-top:14px">Отмена — не позднее чем за 2 часа. Опоздание более 15 минут может сократить время услуги.</p></div>
+<iframe class="form" src="/demo/form.html" title="Онлайн-запись"></iframe></div></div></section>
+<footer>Салон «${name}» · © 2026<br><a class="powered" href="https://zefirot75-art.github.io/-/"><img src="/demo/img/icon.svg" alt="">Онлайн-запись работает на «Мой Салон Бот»</a></footer>
+<script src="/demo/widget.js" defer></script>
+<script>
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+const WORKS=${works_json};
+const N=WORKS.length,STEP=360/N,R=300,ring=document.getElementById('ring'),stage=document.getElementById('stage');
+WORKS.forEach((w,i)=>{const f=document.createElement('figure');f.className='rc';f.style.transform=`rotateY(${i*STEP}deg) translateZ(${R}px)`;
+f.innerHTML=`<div class="fb">✦</div><img src="${w[0]}" alt="${w[1]}" onerror="this.style.display='none'"><figcaption>${w[1]}</figcaption>`;
+f.addEventListener('click',()=>{snap=-i*STEP});ring.appendChild(f)});
+const cards=[...ring.children];let ang=0,vel=14,drag=false,lx=0,snap=null,hover=false,last=performance.now();
+stage.addEventListener('pointerenter',()=>hover=true);stage.addEventListener('pointerleave',()=>hover=false);
+stage.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;snap=null;stage.setPointerCapture(e.pointerId)});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-lx;lx=e.clientX;ang+=dx*.3;vel=dx*.3*60});
+stage.addEventListener('pointerup',()=>drag=false);
+stage.addEventListener('wheel',e=>{e.preventDefault();ang+=e.deltaY*.06;snap=null},{passive:false});
+function tick(now){const dt=Math.min(.05,(now-last)/1000);last=now;
+if(!drag){if(snap!==null){const d=snap-ang;ang+=d*Math.min(1,dt*6);vel=0;if(Math.abs(d)<.2){ang=snap;snap=null}}
+else if(hover){vel*=.9}else{vel=vel*.95+14*.05}ang+=vel*dt}
+ring.style.transform=`rotateY(${ang}deg)`;
+cards.forEach((c,i)=>{const depth=Math.cos((i*STEP+ang)*Math.PI/180);c.style.opacity=(.35+.65*(depth+1)/2).toFixed(2);c.style.zIndex=Math.round(depth*100)+100});
+const front=((Math.round(-ang/STEP)%N)+N)%N;
+document.getElementById('capT').textContent=WORKS[front][1];document.getElementById('capS').textContent=WORKS[front][2]+' · '+(front+1)+' / '+N;
+requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+</script></body></html>""")
+
 def db_conn():
     return psycopg2.connect(DATABASE_URL)
 
@@ -57,7 +194,8 @@ def db_init():
             cur.execute("""CREATE TABLE IF NOT EXISTS leads (id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now(),
                 source TEXT, client_name TEXT, phone TEXT, service TEXT, desired_time TEXT, summary TEXT)""")
             cur.execute("""CREATE TABLE IF NOT EXISTS salons (id SERIAL PRIMARY KEY, name TEXT, address TEXT,
-                dikidi_link TEXT, hours TEXT, knowledge TEXT DEFAULT '', trial_ends_at TIMESTAMPTZ, paid_until TIMESTAMPTZ)""")
+                dikidi_link TEXT, hours TEXT, knowledge TEXT DEFAULT '', trial_ends_at TIMESTAMPTZ, paid_until TIMESTAMPTZ,
+                phone TEXT DEFAULT '', tg TEXT DEFAULT '@Zefirot')""")
             cur.execute("""CREATE TABLE IF NOT EXISTS bookings (id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now(),
                 salon_id INT DEFAULT 1, channel TEXT, chat_id TEXT, phone TEXT, client_name TEXT, service TEXT,
                 slot_at TIMESTAMPTZ, status TEXT DEFAULT 'booked', reminded_24h BOOLEAN DEFAULT FALSE, reminded_2h BOOLEAN DEFAULT FALSE)""")
@@ -65,19 +203,30 @@ def db_init():
                 salon_id INT DEFAULT 1, channel TEXT, chat_id TEXT, phone TEXT, service TEXT, desired_day DATE, part TEXT, notified BOOLEAN DEFAULT FALSE)""")
             cur.execute("""CREATE TABLE IF NOT EXISTS payments (id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now(),
                 yk_id TEXT UNIQUE, status TEXT, days INT)""")
-            for t, cols in (("salons", ("knowledge TEXT DEFAULT ''", "trial_ends_at TIMESTAMPTZ", "paid_until TIMESTAMPTZ")),
+            cur.execute("""CREATE TABLE IF NOT EXISTS sites (id SERIAL PRIMARY KEY, slug TEXT UNIQUE, name TEXT,
+                config TEXT, custom_html TEXT DEFAULT '', created_at TIMESTAMPTZ DEFAULT now())""")
+            for t, cols in (("salons", ("knowledge TEXT DEFAULT ''", "trial_ends_at TIMESTAMPTZ", "paid_until TIMESTAMPTZ",
+                                       "phone TEXT DEFAULT ''", "tg TEXT DEFAULT '@Zefirot'")),
                             ("leads", ("source TEXT", "client_name TEXT", "phone TEXT", "service TEXT", "desired_time TEXT", "summary TEXT"))):
                 for c in cols:
                     cur.execute(f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS {c}")
             cur.execute("INSERT INTO salons (name, trial_ends_at) SELECT %s, now() + interval '7 days' WHERE NOT EXISTS (SELECT 1 FROM salons)", (SALON_NAME,))
+            cur.execute("INSERT INTO sites (slug, name, config) SELECT 'moya-krasota', %s, %s WHERE NOT EXISTS (SELECT 1 FROM sites WHERE slug='moya-krasota')",
+                        (SALON_NAME, json.dumps(DEFAULT_CONFIG, ensure_ascii=False)))
         conn.commit()
-    log.info("База готова: leads/salons/bookings/waitlist/payments")
+    log.info("База готова: leads/salons/bookings/waitlist/payments/sites")
 
 def salon_state():
     with closing(db_conn()) as conn:
         with conn.cursor() as cur:
             cur.execute("SELECT knowledge, trial_ends_at, paid_until FROM salons WHERE id=1")
             return cur.fetchone()
+
+def contacts_state():
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT phone, tg FROM salons WHERE id=1")
+            return cur.fetchone() or ("", "@Zefirot")
 
 def save_lead(source, name, phone, service, desired, summary):
     with closing(db_conn()) as conn:
@@ -347,8 +496,8 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Клиенту: «хочу стрижку завтра после обеда» → окна; «14:00» → бронь; телефон → подтверждение; "
-                                    "«отменить запись»; «лист ожидания».\nАдминистратору: /day сегодня|завтра|14.12 — сетка дня; "
-                                    "/book +7… 14.12 15:00 услуга — телефонная запись; /cancel № — отмена; /leads; /bookings; /status.")
+                                    "«отменить запись»; «лист ожидания».\nАдминистратору: /day сегодня|завтра|14.12; /book +7… 14.12 15:00 услуга; "
+                                    "/cancel №; /leads; /bookings; /status; /site; /contacts +7… [@ник] — контакты для сайта.")
 
 async def cmd_leads(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -374,8 +523,7 @@ async def cmd_day(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_book(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
     m = BOOK_RE.search(update.message.text or "")
-    if not m:
-        return await update.message.reply_text("Формат: /book +79001234567 14.12 15:00 стрижка")
+    if not m: return await update.message.reply_text("Формат: /book +79001234567 14.12 15:00 стрижка")
     phone, d, t, service = m.group(1).strip(), m.group(2), m.group(3), (m.group(4).strip() or "уточняется")
     day = parse_day(d)
     if not day: return await update.message.reply_text("Дата в формате 14.12 или 14.12.2026")
@@ -390,14 +538,40 @@ async def cmd_book(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def cmd_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
-    try:
-        bid = int((ctx.args or ["0"])[0])
-    except Exception:
-        return await update.message.reply_text("Формат: /cancel 2")
-    slot = cancel_booking(bid)
+    digits = re.sub(r"\D", "", (ctx.args or [""])[0])
+    if not digits: return await update.message.reply_text("Формат: /cancel 2 или /cancel №2")
+    slot = cancel_booking(int(digits))
     if not slot: return await update.message.reply_text("Запись не найдена или уже отменена.")
     asyncio.create_task(offer_freed_slot(slot))
-    await update.message.reply_text(f"❌ Запись №{bid} отменена, окно {slot:%d.%m %H:%M} освобождено и предложено листу ожидания.")
+    await update.message.reply_text(f"❌ Запись №{digits} отменена, окно {slot:%d.%m %H:%M} освобождено и предложено листу ожидания.")
+
+async def cmd_site(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT slug, name FROM sites ORDER BY id")
+            rows = cur.fetchall()
+    if not rows: return await update.message.reply_text("Сайтов пока нет.")
+    await update.message.reply_text("🌐 Сайты салонов:\n" + "\n".join(f"{r[1]}: {PUBLIC_BASE}/s/{r[0]}" for r in rows))
+
+async def cmd_contacts(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
+    args = ctx.args or []
+    if not args:
+        ph, tg = contacts_state()
+        return await update.message.reply_text(f"Текущие контакты сайта:\nТелефон: {ph or 'не задан'}\nTelegram: {tg}\nЗадать: /contacts +79001234567 @ник")
+    m = PHONE_RE.search(" ".join(args))
+    if not m: return await update.message.reply_text("Формат: /contacts +79001234567 @ник")
+    phone = m.group(0).strip()
+    tg = next((a for a in args if a.startswith("@")), None)
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            if tg:
+                cur.execute("UPDATE salons SET phone=%s, tg=%s WHERE id=1", (phone, tg))
+            else:
+                cur.execute("UPDATE salons SET phone=%s WHERE id=1", (phone,))
+        conn.commit()
+    await update.message.reply_text(f"✅ Контакты обновлены: {phone}" + (f", {tg}" if tg else "") + ". Сайт подтянет их сам.")
 
 async def cmd_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -421,7 +595,7 @@ async def cmd_invoice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         r = requests.post(f"{YK_API}/payments",
                           headers={"Authorization": f"Basic {token}", "Content-Type": "application/json", "Idempotence-Key": os.urandom(8).hex()},
                           json={"amount": {"value": amount, "currency": "RUB"}, "capture": True,
-                                "confirmation": {"type": "redirect", "return_url": "https://24salonbot.ru.net/demo/"},
+                                "confirmation": {"type": "redirect", "return_url": f"{PUBLIC_BASE}/demo/"},
                                 "description": f"Подписка AI-администратор салона, {days} дн.", "metadata": {"days": days}}, timeout=30)
         if r.status_code >= 400: log.error("YK create %s: %s", r.status_code, r.text)
         r.raise_for_status()
@@ -522,6 +696,41 @@ async def site_lead(request):
             f"👤 {data.get('name') or '—'}\n📱 {phone}\n💇 {data.get('service') or '—'}\n🕒 {data.get('time') or '—'}", "Сайт"))
     return web.json_response({"ok": True, "lead_id": lid})
 
+async def contacts_json(request):
+    ph, tg = contacts_state()
+    return web.json_response({"phone": ph, "tg": tg, "brand": "Мой Салон Бот",
+                              "demo": f"{PUBLIC_BASE}/demo/", "bot_tg": BOT_TG_LINK,
+                              "max_hint": "бот «Моя Красота» в поиске MAX"},
+                             headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
+
+async def site_page(request):
+    slug = request.match_info["slug"]
+    with closing(db_conn()) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT name, config, custom_html FROM sites WHERE slug=%s", (slug,))
+            row = cur.fetchone()
+    if not row:
+        return web.Response(text="Сайт не найден", status=404, content_type="text/html")
+    name, cfg_raw, custom = row
+    if custom:
+        return web.Response(text=custom, content_type="text/html")
+    cfg = dict(DEFAULT_CONFIG)
+    try:
+        cfg.update(json.loads(cfg_raw or "{}"))
+    except Exception:
+        pass
+    services = "".join(f'<div class="card"><h3>{s[0]}</h3><p>{s[1]}</p><span class="price">{s[2]}</span></div>' for s in cfg["services"])
+    masters = "".join(f'<div class="card master"><div class="ph"><div class="ava">{m[0][0]}</div><img src="{m[2]}" alt="{m[0]}" onerror="this.style.display=\'none\'"></div><h3>{m[0]}</h3><p>{m[1]}</p></div>' for m in cfg["masters"])
+    reviews = "".join(f'<div class="card review"><q>{r[0]}</q><div class="who">{r[1]}</div></div>' for r in cfg["reviews"])
+    phone = cfg.get("phone") or ""
+    phone_line = (f'📞 <a href="tel:{re.sub(chr(92)+"D", "", phone)}" style="color:var(--acc)">{phone}</a>'
+                  if len(re.sub(r"\D", "", phone)) >= 11 else "📞 Телефон салона — у администратора в боте")
+    html = SITE_TEMPLATE.safe_substitute(name=name, accent=cfg["accent"], hero=cfg["hero"], hours=cfg["hours"],
+                                         address=cfg["address"], phone_line=phone_line,
+                                         services=services, masters=masters, reviews=reviews,
+                                         works_json=json.dumps(cfg["works"], ensure_ascii=False))
+    return web.Response(text=html, content_type="text/html")
+
 async def pay_webhook(request):
     expected = "Basic " + base64.b64encode(f"{YK_SHOP_ID}:{YK_SECRET_KEY}".encode()).decode()
     if request.headers.get("Authorization", "") != expected:
@@ -548,23 +757,25 @@ async def post_init(application: Application):
     site_app.router.add_post("/max/webhook", max_webhook)
     site_app.router.add_post("/site/lead", site_lead)
     site_app.router.add_post("/pay/webhook", pay_webhook)
+    site_app.router.add_get("/contacts.json", contacts_json)
+    site_app.router.add_get("/s/{slug}", site_page)
     runner = web.AppRunner(site_app)
     await runner.setup()
     site = web.TCPSite(runner, WEBHOOK_HOST, WEBHOOK_PORT)
     await site.start()
     asyncio.create_task(scheduler())
-    log.info("Веб-сервер: /max/webhook + /site/lead + /pay/webhook на %s:%s; планировщик и план дня запущены", WEBHOOK_HOST, WEBHOOK_PORT)
+    log.info("Веб-сервер: /max/webhook + /site/lead + /pay/webhook + /contacts.json + /s/{slug} на %s:%s", WEBHOOK_HOST, WEBHOOK_PORT)
 
 def main():
     db_init()
     app = Application.builder().token(TELEGRAM_TOKEN).post_init(post_init).build()
     for cmd, fn in (("start", cmd_start), ("help", cmd_help), ("leads", cmd_leads), ("bookings", cmd_bookings),
-                    ("day", cmd_day), ("book", cmd_book), ("cancel", cmd_cancel),
-                    ("status", cmd_status), ("paid", cmd_paid), ("invoice", cmd_invoice)):
+                    ("day", cmd_day), ("book", cmd_book), ("cancel", cmd_cancel), ("site", cmd_site),
+                    ("contacts", cmd_contacts), ("status", cmd_status), ("paid", cmd_paid), ("invoice", cmd_invoice)):
         app.add_handler(CommandHandler(cmd, fn))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    log.info("✅ Бот v8 запущен: /book прощает пробелы, время без контекста предлагает окна")
+    log.info("✅ Бот v10 запущен: контакты сайта из БД, /contacts, телефон без мёртвых tel-ссылок")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
