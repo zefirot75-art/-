@@ -401,9 +401,8 @@ def trial_active():
 
 def dialog_reply(text, source, chat_id):
     key = (source, str(chat_id))
-    if not trial_active():
-        return ("Демо-период салона завершён 🙂 Продлите подписку, и я снова буду помогать с записью: "
-                + (PAY_LINK or "свяжитесь с администратором")), False
+    if not trial_active() and str(chat_id) != str(OWNER_CHAT_ID):
+        return ("Салон сейчас не принимает онлайн-записи через бота 🙏 Позвоните администратору или напишите ему в чат — он подберёт время вручную."), False
     phone = PHONE_RE.search(text)
     if phone and key in PENDING_BOOK:
         slot = PENDING_BOOK.pop(key)
@@ -497,7 +496,7 @@ async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def cmd_help(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Клиенту: «хочу стрижку завтра после обеда» → окна; «14:00» → бронь; телефон → подтверждение; "
                                     "«отменить запись»; «лист ожидания».\nАдминистратору: /day сегодня|завтра|14.12; /book +7… 14.12 15:00 услуга; "
-                                    "/cancel №; /leads; /bookings; /status; /site; /contacts +7… [@ник] — контакты для сайта.")
+                                    "/cancel №; /leads; /bookings; /status; /site; /contacts +7… [@ник]; /paid N — продлить подписку.")
 
 async def cmd_leads(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.id != OWNER_CHAT_ID: return await update.message.reply_text("Это служебная команда 🙂")
@@ -723,7 +722,7 @@ async def site_page(request):
     masters = "".join(f'<div class="card master"><div class="ph"><div class="ava">{m[0][0]}</div><img src="{m[2]}" alt="{m[0]}" onerror="this.style.display=\'none\'"></div><h3>{m[0]}</h3><p>{m[1]}</p></div>' for m in cfg["masters"])
     reviews = "".join(f'<div class="card review"><q>{r[0]}</q><div class="who">{r[1]}</div></div>' for r in cfg["reviews"])
     phone = cfg.get("phone") or ""
-    phone_line = (f'📞 <a href="tel:{re.sub(chr(92)+"D", "", phone)}" style="color:var(--acc)">{phone}</a>'
+    phone_line = (f'📞 <a href="tel:{re.sub(r"\D", "", phone)}" style="color:var(--acc)">{phone}</a>'
                   if len(re.sub(r"\D", "", phone)) >= 11 else "📞 Телефон салона — у администратора в боте")
     html = SITE_TEMPLATE.safe_substitute(name=name, accent=cfg["accent"], hero=cfg["hero"], hours=cfg["hours"],
                                          address=cfg["address"], phone_line=phone_line,
@@ -775,7 +774,7 @@ def main():
         app.add_handler(CommandHandler(cmd, fn))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_error_handler(on_error)
-    log.info("✅ Бот v10 запущен: контакты сайта из БД, /contacts, телефон без мёртвых tel-ссылок")
+    log.info("✅ Бот v11 запущен: owner не блокируется гейтом, клиент видит человеческое сообщение при истёкшем демо")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 if __name__ == "__main__":
